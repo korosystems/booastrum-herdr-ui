@@ -20,7 +20,7 @@ registerHooks({
       return {
         format: "module",
         source: `
-          const mock = () => globalThis.__roscaeliferHerdrMock || {};
+          const mock = () => globalThis.__booastrumHerdrMock || {};
           export const exec = (...args) => mock().exec?.(...args) ?? { code: 0, stdout: "", stderr: "" };
           export const checking = () => mock().checking?.() ?? true;
           export const home = () => mock().home?.() ?? "/home/tester";
@@ -80,16 +80,16 @@ registerHooks({
   },
 });
 
-const store = await import("../mods/roscaelifer-queue/store.js");
-const boardMod = await import("../mods/roscaelifer-queue/board.js");
-const depsMod = await import("../mods/roscaelifer-queue/deps.js");
+const store = await import("../mods/booastrum-queue/store.js");
+const boardMod = await import("../mods/booastrum-queue/board.js");
+const depsMod = await import("../mods/booastrum-queue/deps.js");
 
 function withHerdrMock(mock, fn) {
-  globalThis.__roscaeliferHerdrMock = mock;
+  globalThis.__booastrumHerdrMock = mock;
   return Promise.resolve()
     .then(fn)
     .finally(() => {
-      delete globalThis.__roscaeliferHerdrMock;
+      delete globalThis.__booastrumHerdrMock;
     });
 }
 
@@ -116,7 +116,7 @@ test("normalizeQueue sets ephemeral uniformly for ephemeral, legacy wip, and sta
           status: "open",
           issue_type: "task",
           ephemeral: false,
-          labels: ["roscaelifer", "formula:implement"],
+          labels: ["booastrum", "formula:implement"],
         },
         {
           id: "rsc-ephem",
@@ -124,7 +124,7 @@ test("normalizeQueue sets ephemeral uniformly for ephemeral, legacy wip, and sta
           status: "open",
           issue_type: "task",
           ephemeral: true,
-          labels: ["roscaelifer", "formula:worker-inplace"],
+          labels: ["booastrum", "formula:worker-inplace"],
         },
         {
           id: "rsc-legacy-wip",
@@ -132,7 +132,7 @@ test("normalizeQueue sets ephemeral uniformly for ephemeral, legacy wip, and sta
           status: "open",
           issue_type: "task",
           ephemeral: false,
-          labels: ["roscaelifer", "wip", "formula:worker-inplace"],
+          labels: ["booastrum", "wip", "formula:worker-inplace"],
         },
       ],
     },
@@ -364,12 +364,12 @@ test("fetchSnapshot defaults closedLimit to all and passes --include-ephemeral o
   const calls = [];
   const ctx = {
     repo: "/repos/demo",
-    db: "/repos/demo/.roscaelifer/roscaelifer.db",
+    db: "/repos/demo/.booastrum/booastrum.db",
     bdDir: "/repos/demo/.beads",
-    bin: "/usr/local/bin/roscaelifer",
+    bin: "/usr/local/bin/booastrum",
   };
   const runner = {
-    bin: "/usr/local/bin/roscaelifer",
+    bin: "/usr/local/bin/booastrum",
     supportsCompact: true,
     supportsBrief: true,
     supportsIncludeEphemeral: true,
@@ -410,12 +410,12 @@ test("fetchSnapshot passes --closed-limit and --terminal-tasks-limit when suppor
   const calls = [];
   const ctx = {
     repo: "/repos/demo",
-    db: "/repos/demo/.roscaelifer/roscaelifer.db",
+    db: "/repos/demo/.booastrum/booastrum.db",
     bdDir: "/repos/demo/.beads",
-    bin: "/usr/local/bin/roscaelifer",
+    bin: "/usr/local/bin/booastrum",
   };
   const runner = {
-    bin: "/usr/local/bin/roscaelifer",
+    bin: "/usr/local/bin/booastrum",
     supportsCompact: true,
     supportsBrief: true,
     supportsIncludeEphemeral: true,

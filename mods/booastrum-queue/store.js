@@ -2,16 +2,16 @@ import * as fs from "fs/promises";
 import { exec, focused, home, panes, readTextFile, spaces, checking } from "herdr";
 import {
   matchActiveRunner,
-  parseRunningRoscaeliferProcesses,
+  parseRunningBooastrumProcesses,
   parseTomlBdSection,
   parseTomlTopLevelDb,
   selectDetectedPaths,
   stateDbCandidates,
 } from "./detect.js";
 
-const HISTORY_KEY = "roscaelifer.repoHistory.v1";
-const ACTIVE_REPO_KEY = "roscaelifer.activeRepo.v1";
-const ACTIVE_PROJECT_KEY = "roscaelifer.activeProject.v1";
+const HISTORY_KEY = "booastrum.repoHistory.v1";
+const ACTIVE_REPO_KEY = "booastrum.activeRepo.v1";
+const ACTIVE_PROJECT_KEY = "booastrum.activeProject.v1";
 const PROJECTS_CONFIG_VERSION = 1;
 export const PANEL_MODE_SINGLE = "single";
 export const PANEL_MODE_MULTI = "multi";
@@ -30,8 +30,8 @@ const PROJECT_COLORS = [
   "#b7c95b",
   "#a991f7",
 ];
-const SNAPSHOT_CACHE_PREFIX = "roscaelifer.snapshotCache.v1:";
-const SNAPSHOT_CACHE_INDEX_KEY = "roscaelifer.snapshotCacheIndex.v1";
+const SNAPSHOT_CACHE_PREFIX = "booastrum.snapshotCache.v1:";
+const SNAPSHOT_CACHE_INDEX_KEY = "booastrum.snapshotCacheIndex.v1";
 const MAX_HISTORY = 10;
 const MAX_CACHED_REPOS = 6;
 const MAX_CACHED_SNAPSHOT_CHARS = 512 * 1024;
@@ -43,7 +43,7 @@ export const MAX_CACHED_SNAPSHOT_AGE_MS = 24 * 60 * 60 * 1000;
 // active tasks are always preserved.
 const MAX_CACHED_TERMINAL_TASKS = 20;
 const MAX_CACHED_EVENTS = 30;
-const REVIEW_LABEL = "roscaelifer-review";
+const REVIEW_LABEL = "booastrum-review";
 const TERMINAL_TASK_STATUSES = new Set(["done", "failed", "cancelled"]);
 const STEP_DROP_FIELDS = ["detail", "prompt", "reply"];
 const ATTEMPT_DROP_FIELDS = ["reply", "output", "detail", "prompt"];
@@ -499,7 +499,7 @@ function normalizePath(p, machine = "") {
 }
 
 export function projectsConfigPath() {
-  return `${normalizePath(home())}/.config/roscaelifer/projects.json`;
+  return `${normalizePath(home())}/.config/booastrum/projects.json`;
 }
 
 function projectBasename(project) {
@@ -683,7 +683,7 @@ export async function saveGlobalProjectsConfig(config) {
   if (checking()) return normalized;
   const jsonText = JSON.stringify(normalized, null, 2);
   const script = 'mkdir -p "$(dirname "$1")" && tmp=$(mktemp "${1}.tmp.XXXXXX") && printf \'%s\\n\' "$2" > "$tmp" && mv -f "$tmp" "$1"';
-  const result = await exec("sh", ["-c", script, "roscaelifer-save-projects", projectsConfigPath(), jsonText]);
+  const result = await exec("sh", ["-c", script, "booastrum-save-projects", projectsConfigPath(), jsonText]);
   if (result.code !== 0) throw new Error((result.stderr || result.stdout || "Unable to save projects.json").trim());
   return normalized;
 }
@@ -899,7 +899,7 @@ function parseRemoteProbe(stdout) {
     stateDb: lines[8] || "",
     tomlFormulasDir: lines[9] || "",
     home: lines[10] || "",
-    // 12th line: the top-level `db` of roscaelifer.toml (added after the
+    // 12th line: the top-level `db` of booastrum.toml (added after the
     // formulas_dir/home lines, so older scripts simply leave it empty).
     tomlDb: lines[11] || "",
   };
@@ -927,7 +927,7 @@ async function readRunningProcessesWithHome(machine, homeHint = "") {
         const homeLine = (nl >= 0 ? text.slice(0, nl) : text).trim();
         const psStdout = nl >= 0 ? text.slice(nl + 1) : "";
         const userHome = normalizePath(homeLine, owner);
-        return { processes: parseRunningRoscaeliferProcesses(psStdout, userHome), userHome };
+        return { processes: parseRunningBooastrumProcesses(psStdout, userHome), userHome };
       }
       return { processes: [], userHome: "" };
     }
@@ -937,7 +937,7 @@ async function readRunningProcessesWithHome(machine, homeHint = "") {
     });
     if (res && res.code === 0) {
       const userHome = owner ? normalizePath(homeHint, owner) : normalizePath(home());
-      return { processes: parseRunningRoscaeliferProcesses(res.stdout, userHome), userHome };
+      return { processes: parseRunningBooastrumProcesses(res.stdout, userHome), userHome };
     }
   } catch {
     // Runner probing is best effort: never block repo detection on `ps`.
@@ -1021,22 +1021,22 @@ async function probeLocalRepoRoot(dir, options = {}) {
   const userHome = options.userHome || normalizePath(home());
   if (clean === "/" || clean === userHome) return null;
   const [hasRosc, hasDb, hasBeads, hasToml, hasFormulas, hasRoscFormulas] = await Promise.all([
-    pathExists(`${clean}/.roscaelifer`),
-    pathExists(`${clean}/.roscaelifer/roscaelifer.db`),
+    pathExists(`${clean}/.booastrum`),
+    pathExists(`${clean}/.booastrum/booastrum.db`),
     probeBeadsArtifacts(clean),
-    pathExists(`${clean}/roscaelifer.toml`),
+    pathExists(`${clean}/booastrum.toml`),
     pathExists(`${clean}/formulas`),
-    pathExists(`${clean}/.roscaelifer/formulas`),
+    pathExists(`${clean}/.booastrum/formulas`),
   ]);
   let tomlText = "";
   if (hasToml) {
     try {
-      tomlText = (await readTextFile(`${clean}/roscaelifer.toml`)) || "";
+      tomlText = (await readTextFile(`${clean}/booastrum.toml`)) || "";
     } catch {
       // Keep filesystem-only detection when TOML cannot be read.
     }
   }
-  const stateDb = await findStateDb(clean, `${userHome}/.local/state/roscaelifer`);
+  const stateDb = await findStateDb(clean, `${userHome}/.local/state/booastrum`);
   const processes = options.processes || (await readRunningProcesses("", userHome));
   return buildDetectedRepo(
     { clean, hasRosc, hasDb, hasBeads, hasToml, hasFormulas, hasRoscFormulas, stateDb, source: "detected" },
@@ -1054,7 +1054,7 @@ esac
 start=\${start%/}
 [ -z "$start" ] && start="/"
 home_clean=\${HOME%/}
-state_base=\${XDG_STATE_HOME:-$HOME/.local/state}/roscaelifer
+state_base=\${XDG_STATE_HOME:-$HOME/.local/state}/booastrum
 
 probe_dir() {
   d=$1
@@ -1063,15 +1063,15 @@ probe_dir() {
   if [ "$d" = "/" ] || { [ -n "$home_clean" ] && [ "$d" = "$home_clean" ]; }; then
     return 1
   fi
-  has_rosc=0; [ -e "$d/.roscaelifer" ] && has_rosc=1
-  has_db=0; [ -e "$d/.roscaelifer/roscaelifer.db" ] && has_db=1
+  has_rosc=0; [ -e "$d/.booastrum" ] && has_rosc=1
+  has_db=0; [ -e "$d/.booastrum/booastrum.db" ] && has_db=1
   has_beads=0
   for marker in ${BEADS_ARTIFACTS.map((name) => `"$d/.beads/${name}"`).join(" ")}; do
     if [ -e "$marker" ]; then has_beads=1; break; fi
   done
-  has_toml=0; [ -e "$d/roscaelifer.toml" ] && has_toml=1
+  has_toml=0; [ -e "$d/booastrum.toml" ] && has_toml=1
   has_formulas=0; [ -e "$d/formulas" ] && has_formulas=1
-  has_rosc_formulas=0; [ -e "$d/.roscaelifer/formulas" ] && has_rosc_formulas=1
+  has_rosc_formulas=0; [ -e "$d/.booastrum/formulas" ] && has_rosc_formulas=1
   state_db=""
   base=\${d##*/}
   lower=$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')
@@ -1102,7 +1102,7 @@ probe_dir() {
         print
         exit
       }
-    ' "$d/roscaelifer.toml" 2>/dev/null)
+    ' "$d/booastrum.toml" 2>/dev/null)
     toml_formulas_dir=$(awk '
       /^[[:space:]]*#/ { next }
       substr($0, 1, 1) == "[" {
@@ -1125,7 +1125,7 @@ probe_dir() {
         print
         exit
       }
-    ' "$d/roscaelifer.toml" 2>/dev/null)
+    ' "$d/booastrum.toml" 2>/dev/null)
   fi
   if [ "$has_rosc" = "1" ] || [ "$has_db" = "1" ] || [ "$has_beads" = "1" ] || [ "$has_toml" = "1" ] || [ "$has_rosc_formulas" = "1" ] || [ -n "$state_db" ]; then
     printf '%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n' "$d" "$has_rosc" "$has_db" "$has_beads" "$has_toml" "$has_formulas" "$src" "$has_rosc_formulas" "$state_db" "$toml_formulas_dir" "$home_clean" "$toml_db"
@@ -1173,7 +1173,7 @@ export async function detectRepoFromPath(startPath, machine = "") {
 
   if (owner) {
     try {
-      const res = await exec("sh", ["-c", REMOTE_DETECT_SCRIPT, "roscaelifer-detect", cur], {
+      const res = await exec("sh", ["-c", REMOTE_DETECT_SCRIPT, "booastrum-detect", cur], {
         on: owner,
         timeout: 6000,
       });
@@ -1199,7 +1199,7 @@ export async function detectRepoFromPath(startPath, machine = "") {
     cur = next;
   }
 
-  // Linked git worktrees store .beads / .roscaelifer in the main checkout.
+  // Linked git worktrees store .beads / .booastrum in the main checkout.
   try {
     const res = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
       cwd: normalizePath(startPath, ""),
@@ -1223,7 +1223,7 @@ export async function detectRepoFromPath(startPath, machine = "") {
 }
 
 /**
- * Detect a live `roscaelifer run` that uses a different DB than the current ctx.
+ * Detect a live `booastrum run` that uses a different DB than the current ctx.
  * @param {*} ctx
  * @returns {Promise<{pid: number, db: string, formulasDir: string, config: string, bdDir: string, env: string} | null>}
  */
@@ -1262,11 +1262,11 @@ export function buildContextFromProps(rawProps, overrideCtx = null) {
   const src = overrideCtx || rawProps || {};
   const machine = normalizeMachine(src.machine ?? rawProps?.machine);
   const repo = normalizePath(src.repo || "", machine);
-  const db = src.db ? normalizePath(src.db, machine) : repo ? `${repo}/.roscaelifer/roscaelifer.db` : "";
+  const db = src.db ? normalizePath(src.db, machine) : repo ? `${repo}/.booastrum/booastrum.db` : "";
   const bdDir = src.bdDir ? normalizePath(src.bdDir, machine) : repo ? `${repo}/.beads` : "";
-  const config = src.config ? normalizePath(src.config, machine) : repo ? `${repo}/roscaelifer.toml` : "";
+  const config = src.config ? normalizePath(src.config, machine) : repo ? `${repo}/booastrum.toml` : "";
   // An explicit formulasDir is normalized like the other paths (legacy projects may
-  // point at .roscaelifer/formulas or a custom TOML path); only fill the default when absent.
+  // point at .booastrum/formulas or a custom TOML path); only fill the default when absent.
   const formulasDir = src.formulasDir ? normalizePath(src.formulasDir, machine) : repo ? `${repo}/formulas` : "";
   if (!repo && !db && !bdDir && !config && !formulasDir) return null;
   const ctx = {
@@ -1346,7 +1346,7 @@ for cand in "$@"; do
     "~/"*) resolved="$HOME/\${resolved#~/}" ;;
   esac
   if out=$("$resolved" snapshot --help 2>&1); then
-    printf '__ROSCAELIFER_BIN__=%s\\n%s\\n' "$cand" "$out"
+    printf '__BOOASTRUM_BIN__=%s\\n%s\\n' "$cand" "$out"
     exit 0
   fi
 done
@@ -1396,16 +1396,16 @@ async function probeBinary(ctx) {
   if (machine) {
     const candidates = [
       ctx?.bin,
-      "roscaelifer",
-      "$HOME/.local/bin/roscaelifer",
-      "$HOME/go/bin/roscaelifer",
-      "/opt/homebrew/bin/roscaelifer",
-      "/usr/local/bin/roscaelifer",
+      "booastrum",
+      "$HOME/.local/bin/booastrum",
+      "$HOME/go/bin/booastrum",
+      "/opt/homebrew/bin/booastrum",
+      "/usr/local/bin/booastrum",
     ].filter(Boolean);
     try {
       const res = await exec(
         "sh",
-        ["-lc", REMOTE_BINARY_PROBE_SCRIPT, "roscaelifer-bin-probe", ...candidates],
+        ["-lc", REMOTE_BINARY_PROBE_SCRIPT, "booastrum-bin-probe", ...candidates],
         { on: machine, timeout: 6000 },
       );
       if (res.code === 0) {
@@ -1413,8 +1413,8 @@ async function probeBinary(ctx) {
         const nl = text.indexOf("\n");
         const firstLine = (nl >= 0 ? text.slice(0, nl) : text).trim();
         const helpText = nl >= 0 ? text.slice(nl + 1) : "";
-        if (firstLine.startsWith("__ROSCAELIFER_BIN__=")) {
-          const bin = firstLine.slice("__ROSCAELIFER_BIN__=".length);
+        if (firstLine.startsWith("__BOOASTRUM_BIN__=")) {
+          const bin = firstLine.slice("__BOOASTRUM_BIN__=".length);
           const shellHomeRel = bin.startsWith("$HOME/") ? bin.slice("$HOME/".length) : "";
           return {
             cmd: bin,
@@ -1428,23 +1428,23 @@ async function probeBinary(ctx) {
     } catch {
       // Fall through to not found error.
     }
-    throw new Error(`roscaelifer binary not found on machine ${machine}`);
+    throw new Error(`booastrum binary not found on machine ${machine}`);
   }
 
   const userHome = normalizePath(home());
   const candidates = [
     ctx?.bin ? normalizePath(ctx.bin) : "",
-    "roscaelifer",
-    `${userHome}/.local/bin/roscaelifer`,
-    `${userHome}/go/bin/roscaelifer`,
-    "/opt/homebrew/bin/roscaelifer",
-    "/usr/local/bin/roscaelifer",
+    "booastrum",
+    `${userHome}/.local/bin/booastrum`,
+    `${userHome}/go/bin/booastrum`,
+    "/opt/homebrew/bin/booastrum",
+    "/usr/local/bin/booastrum",
   ];
 
   for (const bin of candidates) {
     if (!bin) continue;
     try {
-      // Probe with the snapshot subcommand so legacy roscaelifer builds that
+      // Probe with the snapshot subcommand so legacy booastrum builds that
       // lack it are not selected, and inspect --help for --compact / --brief.
       const res = await exec(bin, ["snapshot", "--help"], { timeout: 4000 });
       if (res.code === 0) {
@@ -1460,13 +1460,13 @@ async function probeBinary(ctx) {
     }
   }
 
-  if (ctx?.repo && (await pathExists(`${ctx.repo}/cmd/roscaelifer/main.go`))) {
+  if (ctx?.repo && (await pathExists(`${ctx.repo}/cmd/booastrum/main.go`))) {
     try {
       const goCheck = await exec("go", ["version"], { timeout: 3000 });
       if (goCheck.code === 0) {
         let flags = { supportsCompact: false, supportsBrief: false };
         try {
-          const helpRes = await exec("go", ["run", "./cmd/roscaelifer", "snapshot", "--help"], {
+          const helpRes = await exec("go", ["run", "./cmd/booastrum", "snapshot", "--help"], {
             cwd: ctx.repo,
             timeout: 8000,
           });
@@ -1478,8 +1478,8 @@ async function probeBinary(ctx) {
         }
         return {
           cmd: "go",
-          prefixArgs: ["run", "./cmd/roscaelifer"],
-          label: "go run ./cmd/roscaelifer",
+          prefixArgs: ["run", "./cmd/booastrum"],
+          label: "go run ./cmd/booastrum",
           isGoFallback: true,
           repo: ctx.repo,
           ...flags,
@@ -1491,7 +1491,7 @@ async function probeBinary(ctx) {
   }
 
   throw new Error(
-    "roscaelifer binary not found in props().bin, PATH, ~/.local/bin/roscaelifer, or ~/go/bin/roscaelifer",
+    "booastrum binary not found in props().bin, PATH, ~/.local/bin/booastrum, or ~/go/bin/booastrum",
   );
 }
 
@@ -1523,7 +1523,7 @@ export async function resolveBinary(ctx, { force = false } = {}) {
   return promise;
 }
 
-export async function execRoscaelifer(ctx, runner, args, opts = {}) {
+export async function execBooastrum(ctx, runner, args, opts = {}) {
   const resolved = runner || (await resolveBinary(ctx));
   const fullArgs = [...(resolved.prefixArgs || []), ...args];
   const cwd = ctx?.repo || undefined;
@@ -1611,7 +1611,7 @@ export async function fetchSnapshot(ctx, runner, opts = {}) {
 
   let res;
   try {
-    res = await execRoscaelifer(ctx, resolved, args, { timeout: opts.timeout ?? 25000 });
+    res = await execBooastrum(ctx, resolved, args, { timeout: opts.timeout ?? 25000 });
   } catch (err) {
     if (!opts._retried && isCommandNotFoundFailure(err)) {
       invalidateBinaryCache(ctx);
@@ -1656,7 +1656,7 @@ export async function fetchTaskDetail(ctx, runner, taskId) {
   if (!taskId) return null;
   const args = ["show", "--json", String(taskId)];
   if (ctx?.db) args.push("--db", ctx.db);
-  const res = await execRoscaelifer(ctx, runner, args, { timeout: 15000 });
+  const res = await execBooastrum(ctx, runner, args, { timeout: 15000 });
   if (res.code !== 0) {
     throw new Error((res.stderr || res.stdout || `show ${taskId} exited ${res.code}`).trim());
   }
@@ -1717,7 +1717,7 @@ export async function fetchBeadDetail(ctx, runner, beadId, opts = {}) {
     }
     args.push(String(beadId));
     try {
-      res = await execRoscaelifer(ctx, resolved, args, { timeout: 15000 });
+      res = await execBooastrum(ctx, resolved, args, { timeout: 15000 });
     } catch (err) {
       const flagRejected =
         opts.includeEphemeral && /flag provided but not defined/i.test(String(err?.message || err));
@@ -1738,7 +1738,7 @@ export async function fetchBeadDetail(ctx, runner, beadId, opts = {}) {
 
   if (!res || res.code !== 0) {
     const args = ["bd-exec", ...bdFlags, "--", "show", "--json", String(beadId)];
-    res = await execRoscaelifer(ctx, resolved, args, { timeout: 15000 });
+    res = await execBooastrum(ctx, resolved, args, { timeout: 15000 });
     if (res.code !== 0) {
       throw new Error((res.stderr || res.stdout || `bd show ${beadId} exited ${res.code}`).trim());
     }
@@ -1913,8 +1913,8 @@ export function resolveDispatchModel({ steps = [], currentStep = null, task = nu
 
   const beadMeta = issue?.metadata || {};
   {
-    const provider = cleanModelField(beadMeta["roscaelifer.var.provider"]);
-    const model = cleanModelField(beadMeta["roscaelifer.var.model"]);
+    const provider = cleanModelField(beadMeta["booastrum.var.provider"]);
+    const model = cleanModelField(beadMeta["booastrum.var.model"]);
     if (provider || model) {
       return { provider, model, label: formatDispatchModel(provider, model) };
     }
@@ -2318,15 +2318,15 @@ export function normalizeSnapshotBase(snapshot) {
       if (typeof label !== "string") continue;
       if (label.startsWith("env:") && envLabel === null) envLabel = label.slice(4);
       if (label.startsWith("formula:") && formulaLabel === null) formulaLabel = label.slice(8);
-      if (label === "roscaelifer") isOptedIn = true;
+      if (label === "booastrum") isOptedIn = true;
       if (label === "wip") hasWipLabel = true;
-      if (label === "roscaelifer-review") needsReview = true;
-      if (label === "roscaelifer-failed") hasFailedLabel = true;
-      if (label === "roscaelifer-cancelled") {
+      if (label === "booastrum-review") needsReview = true;
+      if (label === "booastrum-failed") hasFailedLabel = true;
+      if (label === "booastrum-cancelled") {
         hasFailedLabel = true;
         isCancelledLabel = true;
       }
-      if (label === "roscaelifer-invalid") {
+      if (label === "booastrum-invalid") {
         hasFailedLabel = true;
         isInvalidLabel = true;
       }
@@ -2356,7 +2356,7 @@ export function normalizeSnapshotBase(snapshot) {
     const project =
       task?.project ||
       intakePlan?.project ||
-      issue?.metadata?.["roscaelifer.project"] ||
+      issue?.metadata?.["booastrum.project"] ||
       null;
 
     const steps = normalizeStepsStatic(task?.steps);
@@ -2445,7 +2445,7 @@ export function normalizeSnapshotBase(snapshot) {
     const waitingApprovalStep = steps.find((s) => s.status === "waiting_approval");
     const needsHumanStep = steps.find((s) => s.status === "needs_human");
     const failedStep = steps.find((s) => s.status === "failed");
-    // Only a roscaelifer task whose step is actually executing counts as running.
+    // Only a booastrum task whose step is actually executing counts as running.
     const hasRunningStep = steps.some((s) => s.status === "running");
     const isRunningTask = taskStatus === "active" && hasRunningStep;
 
@@ -2490,7 +2490,7 @@ export function normalizeSnapshotBase(snapshot) {
       column = "running";
     } else if (taskStatus === "active" || isOptedIn) {
       // Already queued for work: an active task whose steps are all pending is
-      // waiting for a concurrency slot, and an opted-in (`roscaelifer` label)
+      // waiting for a concurrency slot, and an opted-in (`booastrum` label)
       // bead is waiting for intake/dependencies/a tick.
       column = "queue";
     } else {
@@ -2611,7 +2611,7 @@ export function normalizeSnapshotBase(snapshot) {
   const seenWorkBeadIds = new Set();
   for (const issue of workIssues) {
     seenWorkBeadIds.add(issue.id);
-    const metaTaskId = stripTaskMetaPrefix(issue?.metadata?.["roscaelifer.task"]);
+    const metaTaskId = stripTaskMetaPrefix(issue?.metadata?.["booastrum.task"]);
     const matchingTasks = tasksByBead.get(issue.id) || [];
     const task = pickBestTaskForBead(matchingTasks, metaTaskId);
     pushBuilt(buildItem({ issue, task }));

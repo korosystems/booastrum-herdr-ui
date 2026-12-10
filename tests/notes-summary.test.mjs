@@ -14,7 +14,7 @@ registerHooks({
       return {
         format: "module",
         source: `
-          const mock = () => globalThis.__roscaeliferHerdrMock || {};
+          const mock = () => globalThis.__booastrumHerdrMock || {};
           export const exec = (...args) => mock().exec?.(...args) ?? { code: 0, stdout: "", stderr: "" };
           export const checking = () => mock().checking?.() ?? true;
           export const home = () => mock().home?.() ?? "/home/tester";
@@ -76,8 +76,8 @@ registerHooks({
   },
 });
 
-const store = await import("../mods/roscaelifer-queue/store.js");
-const inspector = await import("../mods/roscaelifer-queue/inspector.js");
+const store = await import("../mods/booastrum-queue/store.js");
+const inspector = await import("../mods/booastrum-queue/inspector.js");
 
 test("formatBeadNotesForDisplay returns empty output for empty or non-string notes", () => {
   assert.equal(inspector.formatBeadNotesForDisplay(""), "");
@@ -88,18 +88,18 @@ test("formatBeadNotesForDisplay returns empty output for empty or non-string not
 });
 
 test("formatBeadNotesForDisplay drops a trailing auto-note end marker", () => {
-  assert.equal(inspector.formatBeadNotesForDisplay("roscaelifer: ---- 自动 note 结束 ----"), "");
+  assert.equal(inspector.formatBeadNotesForDisplay("booastrum: ---- 自动 note 结束 ----"), "");
   const notes = [
-    "roscaelifer: 已接手 rsc-1",
+    "booastrum: 已接手 rsc-1",
     "actor: pi-worker",
-    "roscaelifer: task abc running",
+    "booastrum: task abc running",
     "step work: running",
     "  detail: doing",
     "",
     "**处理简介**",
     "实现完成，测试通过",
     "",
-    "roscaelifer: ---- 自动 note 结束 ----",
+    "booastrum: ---- 自动 note 结束 ----",
   ].join("\n");
   const out = inspector.formatBeadNotesForDisplay(notes);
   assert.equal(out.includes("自动 note 结束"), false);
@@ -111,7 +111,7 @@ test("formatBeadNotesForDisplay turns a marker with appended review notes into -
     "**处理简介**",
     "第一轮实现完成",
     "",
-    "roscaelifer: ---- 自动 note 结束 ----",
+    "booastrum: ---- 自动 note 结束 ----",
     "",
     "审查意见：请补充边界测试",
   ].join("\n");
@@ -122,14 +122,14 @@ test("formatBeadNotesForDisplay turns a marker with appended review notes into -
 
 test("formatBeadNotesForDisplay adds hard breaks to adjacent machine header lines", () => {
   const notes = [
-    "roscaelifer: task abc running",
+    "booastrum: task abc running",
     "actor: pi-worker",
     "",
     "step work: running",
     "  detail: ok",
   ].join("\n");
   const lines = inspector.formatBeadNotesForDisplay(notes).split("\n");
-  assert.equal(lines[0], "roscaelifer: task abc running  ");
+  assert.equal(lines[0], "booastrum: task abc running  ");
   assert.equal(lines[1], "actor: pi-worker");
   assert.equal(lines[3], "step work: running  ");
   assert.equal(lines[4], "  detail: ok");

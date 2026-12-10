@@ -16,7 +16,7 @@ registerHooks({
       return {
         format: "module",
         source: `
-          const mock = () => globalThis.__roscaeliferHerdrMock || {};
+          const mock = () => globalThis.__booastrumHerdrMock || {};
           export const exec = (...args) => mock().exec?.(...args) ?? { code: 0, stdout: "", stderr: "" };
           export const checking = () => mock().checking?.() ?? true;
           export const home = () => mock().home?.() ?? "/home/tester";
@@ -33,10 +33,10 @@ registerHooks({
   },
 });
 
-const store = await import("../mods/roscaelifer-queue/store.js");
+const store = await import("../mods/booastrum-queue/store.js");
 
-const CACHE_PREFIX = "roscaelifer.snapshotCache.v1:";
-const CACHE_INDEX_KEY = "roscaelifer.snapshotCacheIndex.v1";
+const CACHE_PREFIX = "booastrum.snapshotCache.v1:";
+const CACHE_INDEX_KEY = "booastrum.snapshotCacheIndex.v1";
 const MAX_CACHED_SNAPSHOT_CHARS = 512 * 1024;
 
 class MemoryStorage {
@@ -65,9 +65,9 @@ class MemoryStorage {
 
 const CTX = {
   repo: "/repos/alpha",
-  db: "/repos/alpha/.roscaelifer/roscaelifer.db",
+  db: "/repos/alpha/.booastrum/booastrum.db",
   bdDir: "/repos/alpha/.beads",
-  config: "/repos/alpha/roscaelifer.toml",
+  config: "/repos/alpha/booastrum.toml",
   formulasDir: "/repos/alpha/formulas",
   machine: "",
 };
@@ -145,7 +145,7 @@ function terminalTask(item) {
 /**
  * Builds a snapshot shaped like the bug report: 200 closed beads each with a
  * terminal task and megabytes of step detail, 300 standalone terminal tasks,
- * plus a handful of active cards and two `roscaelifer-review` closed beads that
+ * plus a handful of active cards and two `booastrum-review` closed beads that
  * are stored after the regular closed ones. The two `Needs Action` cards that
  * must survive any trimming (`t-action-old` on an open bead and
  * `t-standalone-failed-old` without a bead) are deliberately the OLDEST tasks, so
@@ -189,12 +189,12 @@ function bigSnapshot() {
   }
   issues.push(
     issue("rsc-ready"),
-    issue("rsc-queue", { labels: ["roscaelifer"] }),
+    issue("rsc-queue", { labels: ["booastrum"] }),
     issue("rsc-running", { status: "in_progress" }),
     issue("rsc-action"),
     issue("rsc-action-old"),
-    issue("rsc-review-1", { status: "closed", labels: ["roscaelifer-review"] }),
-    issue("rsc-review-2", { status: "closed", labels: ["roscaelifer-review", "roscaelifer"] }),
+    issue("rsc-review-1", { status: "closed", labels: ["booastrum-review"] }),
+    issue("rsc-review-2", { status: "closed", labels: ["booastrum-review", "booastrum"] }),
   );
   tasks.push(
     task("t-queue", {
@@ -316,7 +316,7 @@ test("saveCachedSnapshot trims tasks + closed issues and keeps the active board 
 test("slimSnapshotForCache keeps review-labelled closed issues beyond the closed quota", () => {
   const issues = [];
   for (let i = 1; i <= 30; i += 1) issues.push(issue(`rsc-c${i}`, { status: "closed" }));
-  issues.push(issue("rsc-review-late", { status: "closed", labels: ["roscaelifer-review"] }));
+  issues.push(issue("rsc-review-late", { status: "closed", labels: ["booastrum-review"] }));
   const slim = store.slimSnapshotForCache(
     { schema_version: 1, bd: { issues }, tasks: [] },
     { maxClosed: 5, maxEvents: 5 },
@@ -372,7 +372,7 @@ test("slimSnapshotForCache with maxClosed 0 empties the Closed column but keeps 
     slim.tasks.map((item) => item.id).sort(),
     ["t-action", "t-action-old", "t-queue", "t-running", "t-standalone-failed-old"],
   );
-  assert.ok(slim.bd.issues.every((item) => item.status !== "closed" || item.labels?.includes("roscaelifer-review")));
+  assert.ok(slim.bd.issues.every((item) => item.status !== "closed" || item.labels?.includes("booastrum-review")));
   assert.equal(slim.events.length, 0);
 
   // Active cards are untouched, including the old Needs Action ones.

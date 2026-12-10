@@ -3,7 +3,7 @@ import { v_flex, h_flex, Button, TextView, ScrollHandle, Scrollbar } from "gpui-
 import { hc, theme, settings, notify } from "herdr";
 import { formatDispatchModel, isDeferredItem } from "./store.js";
 
-const I = (name) => `mods/roscaelifer-queue/icons/${name}.svg`;
+const I = (name) => `mods/booastrum-queue/icons/${name}.svg`;
 const alpha = (c, aa) => (typeof c === "string" && c.length === 7 ? c + aa : c);
 
 function parseTimeMs(val) {
@@ -33,23 +33,23 @@ function formatTimestamp(iso) {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-const AUTO_NOTE_END_MARKER = "roscaelifer: ---- 自动 note 结束 ----";
+const AUTO_NOTE_END_MARKER = "booastrum: ---- 自动 note 结束 ----";
 
 function isAutoNoteMachineHeader(line) {
   const text = String(line ?? "");
   if (text.startsWith("  detail: ")) return true;
-  return /^\s*(?:roscaelifer: |actor: |step )/.test(text);
+  return /^\s*(?:booastrum: |actor: |step )/.test(text);
 }
 
 /**
- * Cleans up the machine-written prefix/suffix that roscaelifer appends to bead
+ * Cleans up the machine-written prefix/suffix that booastrum appends to bead
  * notes before it reaches `TextView.markdown`.
  *
  * - A trailing auto-note end marker is dropped entirely (no pointless machine
  *   footer at the bottom of the drawer).
  * - A marker that still has human/next-round content after it becomes a real
  *   Markdown horizontal rule so the two records stay visually separated.
- * - Adjacent machine header lines (`roscaelifer:`, `actor:`, `step `,
+ * - Adjacent machine header lines (`booastrum:`, `actor:`, `step `,
  *   `  detail:`) get CommonMark hard breaks so `task` / `actor` / `step` do not
  *   collapse into one run-on paragraph.
  */
@@ -196,7 +196,7 @@ function statusBadge(t, label, color) {
 }
 
 function labelTag(t, label) {
-  const isWarn = String(label).startsWith("roscaelifer-");
+  const isWarn = String(label).startsWith("booastrum-");
   const color = isWarn ? t.blocked : t.muted;
   const bg = isWarn ? alpha(t.blocked, "18") : alpha(t.dim, "14");
   return h_flex()
@@ -423,8 +423,8 @@ export class InspectorController {
         null
       : null;
 
-    // Quick contextual actions separated into Roscaelifer workflow vs Bead lifecycle
-    const roscaeliferActions = [];
+    // Quick contextual actions separated into Booastrum workflow vs Bead lifecycle
+    const booastrumActions = [];
     const beadActions = [];
     if (isEpic && onOpenEpic) {
       beadActions.push(
@@ -449,7 +449,7 @@ export class InspectorController {
     }
     if (actions) {
       if (!isEpic && item.beadId && !item.isOptedIn && item.bdStatus !== "closed" && !item.taskId) {
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-enqueue", "Enqueue", () => onOpenDialog?.("enqueue", { item }), { disabled: busy, icon: "play" }),
           actionBtn(t, "insp-act-dispatch", "Dispatch Now", (_e, cx) => item.formula
             ? actions.dispatchBead(item.beadId, {
@@ -465,7 +465,7 @@ export class InspectorController {
         );
       }
       if (!isEpic && item.beadId && item.isOptedIn && item.bdStatus !== "closed" && !item.taskId) {
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-dispatch-opt", "Dispatch", (_e, cx) => actions.dispatchBead(item.beadId, {
             formula: item.formula || undefined,
             env: item.env,
@@ -480,34 +480,34 @@ export class InspectorController {
         );
       }
       if (item.needsReview && item.beadId) {
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-approve-rev", "Approve Review", (_e, cx) => actions.approveReview(item.beadId, cx, routeCtx), { primary: true, disabled: busy, icon: "check" }),
           actionBtn(t, "insp-act-reject-rev", "Reject…", () => onOpenDialog?.("reject", { item }), { danger: true, disabled: busy }),
         );
       }
       if (item.taskId && currentStep && (currentStep.status === "waiting_approval" || currentStep.status === "needs_human")) {
         const sid = currentStep.step_id ?? currentStep.stepId ?? currentStep.id;
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-approve-gate", `Approve ${sid}`, (_e, cx) => actions.approveGate(item.taskId, sid, cx, routeCtx), { primary: true, disabled: busy, icon: "check" }),
         );
       }
       if (item.taskId && currentStep && currentStep.status === "failed") {
         const sid = currentStep.step_id ?? currentStep.stepId ?? currentStep.id;
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-retry", `Retry ${sid}`, (_e, cx) => actions.retryTask(item.taskId, sid, cx, routeCtx), { primary: true, disabled: busy, icon: "refresh" }),
         );
       } else if (item.beadId && item.hasFailedLabel) {
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-requeue", "Requeue", (_e, cx) => actions.requeueBead(item.beadId, item.labels || [], cx, routeCtx), { primary: true, disabled: busy, icon: "refresh" }),
         );
       }
       if (item.taskId && item.taskStatus === "active") {
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-cancel", "Cancel Task", (_e, cx) => actions.cancelTask(item.taskId, cx, routeCtx), { danger: true, disabled: busy }),
         );
       }
       if (item.pendingCleanup && item.taskId) {
-        roscaeliferActions.push(
+        booastrumActions.push(
           actionBtn(t, "insp-act-clean", "Clean…", () => onOpenDialog?.("clean-preview", { item, target: { taskId: item.taskId } }), { disabled: busy, icon: "clean" }),
         );
       }
@@ -560,14 +560,14 @@ export class InspectorController {
 
     const taskVars = taskDetail?.vars ?? detail?.vars ?? item.task?.vars ?? {};
     const beadMeta = beadDetail?.metadata ?? item.issue?.metadata ?? {};
-    const varCwd = taskVars?.cwd || beadMeta?.["roscaelifer.var.cwd"] || "";
+    const varCwd = taskVars?.cwd || beadMeta?.["booastrum.var.cwd"] || "";
     const curModelLabel = formatDispatchModel(curAttempt?.provider, curAttempt?.model);
     const varModelLabel = formatDispatchModel(
-      taskVars?.provider || beadMeta?.["roscaelifer.var.provider"] || "",
-      taskVars?.model || beadMeta?.["roscaelifer.var.model"] || "",
+      taskVars?.provider || beadMeta?.["booastrum.var.provider"] || "",
+      taskVars?.model || beadMeta?.["booastrum.var.model"] || "",
     );
     const modelLabel = curModelLabel || item.dispatchModelLabel || varModelLabel;
-    const varMcp = taskVars?.mcp_profile || beadMeta?.["roscaelifer.var.mcp_profile"] || "";
+    const varMcp = taskVars?.mcp_profile || beadMeta?.["booastrum.var.mcp_profile"] || "";
 
     const metaRows = [];
     if (item.env) metaRows.push(["Env", item.env]);
@@ -707,7 +707,7 @@ export class InspectorController {
                 .children((item.labels ?? []).map((lbl) => labelTag(t, lbl))),
             ),
           )
-          .when(roscaeliferActions.length > 0 || beadActions.length > 0, (el) =>
+          .when(booastrumActions.length > 0 || beadActions.length > 0, (el) =>
             el.child(
               v_flex()
                 .id("insp-actions")
@@ -716,8 +716,8 @@ export class InspectorController {
                 .gap(7)
                 .border_t_1()
                 .border_color(t.border)
-                .when(roscaeliferActions.length > 0, (box) =>
-                  box.child(renderActionGroup("insp-actions-roscaelifer", "Roscaelifer", roscaeliferActions)),
+                .when(booastrumActions.length > 0, (box) =>
+                  box.child(renderActionGroup("insp-actions-booastrum", "Booastrum", booastrumActions)),
                 )
                 .when(beadActions.length > 0, (box) =>
                   box.child(renderActionGroup("insp-actions-bead", "Bead", beadActions)),

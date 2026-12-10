@@ -3,7 +3,7 @@ description = "Copy the mod into $HERDR_APP_HOME (default: ~/.config/herdr-app)"
 run = "./scripts/install-mod.sh"
 
 [tasks.install-with-layout]
-description = "Copy the mod and the roscaelifer layout into $HERDR_APP_HOME"
+description = "Copy the mod and the booastrum layout into $HERDR_APP_HOME"
 run = "./scripts/install-mod.sh --with-layout"
 
 [tasks.install-symlink]

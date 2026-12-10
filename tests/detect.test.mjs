@@ -4,14 +4,14 @@ import { registerHooks } from "node:module";
 import {
   isWipRunner,
   matchActiveRunner,
-  parseRunningRoscaeliferProcesses,
+  parseRunningBooastrumProcesses,
   parseTomlBdSection,
   parseTomlTopLevelDb,
   resolveRepoRelativePath,
   selectDetectedPaths,
   stateDbCandidates,
   tokenizeCommandArgs,
-} from "../mods/roscaelifer-queue/detect.js";
+} from "../mods/booastrum-queue/detect.js";
 
 // store.js imports `herdr`, which is provided by the UI runtime. Mock it so the
 // remote runner probe can be exercised under plain `node --test`.
@@ -27,7 +27,7 @@ registerHooks({
       return {
         format: "module",
         source: `
-          const mock = () => globalThis.__roscaeliferHerdrMock || {};
+          const mock = () => globalThis.__booastrumHerdrMock || {};
           export const exec = (...args) => mock().exec(...args);
           export const checking = () => mock().checking?.() ?? true;
           export const home = () => mock().home?.() ?? "";
@@ -72,46 +72,46 @@ formulas_dir = "/wrong/formulas"
 test("resolveRepoRelativePath expands home and cleans paths", () => {
   assert.equal(resolveRepoRelativePath("./.beads/", "/repos/JikeRental/", "/home/me"), "/repos/JikeRental/.beads");
   assert.equal(resolveRepoRelativePath("formulas/custom", "/repos/JikeRental", "/home/me"), "/repos/JikeRental/formulas/custom");
-  assert.equal(resolveRepoRelativePath("~/state/roscaelifer/jikerental.db", "/repos/JikeRental", "/home/me"), "/home/me/state/roscaelifer/jikerental.db");
-  assert.equal(resolveRepoRelativePath("$HOME/.config/roscaelifer.toml", "/repos/JikeRental", "/home/me"), "/home/me/.config/roscaelifer.toml");
+  assert.equal(resolveRepoRelativePath("~/state/booastrum/jikerental.db", "/repos/JikeRental", "/home/me"), "/home/me/state/booastrum/jikerental.db");
+  assert.equal(resolveRepoRelativePath("$HOME/.config/booastrum.toml", "/repos/JikeRental", "/home/me"), "/home/me/.config/booastrum.toml");
   assert.equal(resolveRepoRelativePath("~", "/repos/JikeRental", "/home/me"), "/home/me");
   assert.equal(resolveRepoRelativePath("/opt/formulas/", "/repos/JikeRental", "/home/me"), "/opt/formulas");
 });
 
 test("stateDbCandidates covers case, camel case, underscores and duplicates", () => {
-  assert.deepEqual(stateDbCandidates("/repos/JikeRental", "/state/roscaelifer"), [
-    "/state/roscaelifer/jikerental.db",
-    "/state/roscaelifer/JikeRental.db",
+  assert.deepEqual(stateDbCandidates("/repos/JikeRental", "/state/booastrum"), [
+    "/state/booastrum/jikerental.db",
+    "/state/booastrum/JikeRental.db",
   ]);
-  assert.deepEqual(stateDbCandidates("/repos/My_Repo/", "/state/roscaelifer/"), [
-    "/state/roscaelifer/my_repo.db",
-    "/state/roscaelifer/My_Repo.db",
-    "/state/roscaelifer/my-repo.db",
+  assert.deepEqual(stateDbCandidates("/repos/My_Repo/", "/state/booastrum/"), [
+    "/state/booastrum/my_repo.db",
+    "/state/booastrum/My_Repo.db",
+    "/state/booastrum/my-repo.db",
   ]);
   assert.deepEqual(stateDbCandidates("/repos/lowercase", "/state"), ["/state/lowercase.db"]);
 });
 
 test("tokenizeCommandArgs handles quotes and escapes", () => {
   assert.deepEqual(
-    tokenizeCommandArgs(`  87889 roscaelifer run --db "/tmp/my db/jikerental.db" --env 'room mate' --flag=a\\ b`),
-    ["87889", "roscaelifer", "run", "--db", "/tmp/my db/jikerental.db", "--env", "room mate", "--flag=a b"],
+    tokenizeCommandArgs(`  87889 booastrum run --db "/tmp/my db/jikerental.db" --env 'room mate' --flag=a\\ b`),
+    ["87889", "booastrum", "run", "--db", "/tmp/my db/jikerental.db", "--env", "room mate", "--flag=a b"],
   );
 });
 
-test("parseRunningRoscaeliferProcesses extracts real run commands", () => {
-  const ps = String.raw`  87889 /usr/local/bin/roscaelifer run --backend herdr --env roommate --config /repos/JikeRental/roscaelifer.toml --bd-dir /repos/JikeRental/.beads --formulas-dir /repos/JikeRental/.roscaelifer/formulas --db $HOME/.local/state/roscaelifer/jikerental.db
-  87900 /usr/local/bin/roscaelifer --db=/tmp/global.db run --project /repos/JikeRental --env local
-  87901 /usr/local/bin/roscaelifer wait --db /tmp/ignored.db
+test("parseRunningBooastrumProcesses extracts real run commands", () => {
+  const ps = String.raw`  87889 /usr/local/bin/booastrum run --backend herdr --env roommate --config /repos/JikeRental/booastrum.toml --bd-dir /repos/JikeRental/.beads --formulas-dir /repos/JikeRental/.booastrum/formulas --db $HOME/.local/state/booastrum/jikerental.db
+  87900 /usr/local/bin/booastrum --db=/tmp/global.db run --project /repos/JikeRental --env local
+  87901 /usr/local/bin/booastrum wait --db /tmp/ignored.db
   87902 /usr/local/bin/other run --db /tmp/ignored.db
 `;
-  const runners = parseRunningRoscaeliferProcesses(ps, "/home/me");
+  const runners = parseRunningBooastrumProcesses(ps, "/home/me");
   assert.equal(runners.length, 2);
   assert.deepEqual(runners[0], {
     pid: 87889,
-    db: "/home/me/.local/state/roscaelifer/jikerental.db",
-    config: "/repos/JikeRental/roscaelifer.toml",
+    db: "/home/me/.local/state/booastrum/jikerental.db",
+    config: "/repos/JikeRental/booastrum.toml",
     bdDir: "/repos/JikeRental/.beads",
-    formulasDir: "/repos/JikeRental/.roscaelifer/formulas",
+    formulasDir: "/repos/JikeRental/.booastrum/formulas",
     project: "",
     env: "roommate",
   });
@@ -126,12 +126,12 @@ test("parseRunningRoscaeliferProcesses extracts real run commands", () => {
   });
 });
 
-test("parseRunningRoscaeliferProcesses skips relative paths but keeps quoted ones", () => {
+test("parseRunningBooastrumProcesses skips relative paths but keeps quoted ones", () => {
   const ps = [
-    ' 10 roscaelifer run --db "./local.db" --config ../roscaelifer.toml --env local',
-    ' 11 roscaelifer run --db="/tmp/with space.db" --formulas-dir \'/repos/My Project/formulas\'',
+    ' 10 booastrum run --db "./local.db" --config ../booastrum.toml --env local',
+    ' 11 booastrum run --db="/tmp/with space.db" --formulas-dir \'/repos/My Project/formulas\'',
   ].join("\n");
-  const runners = parseRunningRoscaeliferProcesses(ps, "/home/me");
+  const runners = parseRunningBooastrumProcesses(ps, "/home/me");
   assert.equal(runners.length, 2);
   assert.equal(runners[0].db, "");
   assert.equal(runners[0].config, "");
@@ -140,9 +140,9 @@ test("parseRunningRoscaeliferProcesses skips relative paths but keeps quoted one
   assert.equal(runners[1].formulasDir, "/repos/My Project/formulas");
 });
 
-test("parseRunningRoscaeliferProcesses keeps the next flag after --db=", () => {
-  const ps = String.raw` 20 roscaelifer run --db= --project /repos/JikeRental --env local`;
-  const runners = parseRunningRoscaeliferProcesses(ps, "/home/me");
+test("parseRunningBooastrumProcesses keeps the next flag after --db=", () => {
+  const ps = String.raw` 20 booastrum run --db= --project /repos/JikeRental --env local`;
+  const runners = parseRunningBooastrumProcesses(ps, "/home/me");
   assert.equal(runners.length, 1);
   assert.deepEqual(runners[0], {
     pid: 20,
@@ -155,9 +155,9 @@ test("parseRunningRoscaeliferProcesses keeps the next flag after --db=", () => {
   });
 });
 
-test("parseRunningRoscaeliferProcesses expands --project and matches the target repo", () => {
-  const ps = String.raw` 21 roscaelifer run --project ~/work/repo --db /state/repo.db`;
-  const [runner] = parseRunningRoscaeliferProcesses(ps, "/home/me");
+test("parseRunningBooastrumProcesses expands --project and matches the target repo", () => {
+  const ps = String.raw` 21 booastrum run --project ~/work/repo --db /state/repo.db`;
+  const [runner] = parseRunningBooastrumProcesses(ps, "/home/me");
   assert.equal(runner?.project, "/home/me/work/repo");
   assert.equal(matchActiveRunner([runner], { repo: "/home/me/work/repo" }), runner);
 });
@@ -166,24 +166,24 @@ test("matchActiveRunner matches a single runner and rejects unrelated repos", ()
   const target = {
     repo: "/repos/JikeRental",
     bdDir: "/repos/JikeRental/.beads",
-    config: "/repos/JikeRental/roscaelifer.toml",
+    config: "/repos/JikeRental/booastrum.toml",
     formulasDir: "/repos/JikeRental/formulas",
   };
   const runner = {
     pid: 100,
     db: "/state/jikerental.db",
-    config: "/repos/JikeRental/roscaelifer.toml",
+    config: "/repos/JikeRental/booastrum.toml",
     bdDir: "",
     formulasDir: "",
     project: "",
     env: "roommate",
   };
   assert.equal(matchActiveRunner([runner], target), runner);
-  assert.equal(matchActiveRunner([{ ...runner, config: "/other/roscaelifer.toml", project: "/other" }], target), null);
+  assert.equal(matchActiveRunner([{ ...runner, config: "/other/booastrum.toml", project: "/other" }], target), null);
 });
 
 test("matchActiveRunner prefers a non-wip DB over a wip DB", () => {
-  const target = { repo: "/repos/JikeRental", config: "/repos/JikeRental/roscaelifer.toml" };
+  const target = { repo: "/repos/JikeRental", config: "/repos/JikeRental/booastrum.toml" };
   const wip = {
     pid: 200,
     db: "/state/wip-jikerental.db",
@@ -215,28 +215,28 @@ test("isWipRunner recognizes temporary WIP runners but not configured ones", () 
   assert.equal(isWipRunner({ pid: 1, db: `${userHome}/state/wip-jikerental.db`, ...fields }), true);
   assert.equal(isWipRunner({ pid: 2, db: `${userHome}/state/jikerental-wip.db`, ...fields }), true);
 
-  // PID 16997: `roscaelifer wip` launched from JikeRental with the global fallback formulas.
-  const ps = String.raw` 16997 /usr/local/bin/roscaelifer run --backend herdr --env local --db ~/work/chenlei/JikeRental/.roscaelifer/roscaelifer.db --bd-dir ~/work/chenlei/JikeRental/.beads --formulas-dir ~/.roscaelifer/formulas`;
-  const [wip] = parseRunningRoscaeliferProcesses(ps, userHome);
+  // PID 16997: `booastrum wip` launched from JikeRental with the global fallback formulas.
+  const ps = String.raw` 16997 /usr/local/bin/booastrum run --backend herdr --env local --db ~/work/chenlei/JikeRental/.booastrum/booastrum.db --bd-dir ~/work/chenlei/JikeRental/.beads --formulas-dir ~/.booastrum/formulas`;
+  const [wip] = parseRunningBooastrumProcesses(ps, userHome);
   assert.deepEqual(wip, {
     pid: 16997,
-    db: `${repo}/.roscaelifer/roscaelifer.db`,
+    db: `${repo}/.booastrum/booastrum.db`,
     config: "",
     bdDir: `${repo}/.beads`,
-    formulasDir: `${userHome}/.roscaelifer/formulas`,
+    formulasDir: `${userHome}/.booastrum/formulas`,
     project: "",
     env: "local",
   });
   assert.equal(isWipRunner(wip, { repo, userHome }), true);
   assert.equal(isWipRunner(wip, { repo: "", userHome }), false);
-  assert.equal(isWipRunner(wip, { repo: `${userHome}/.roscaelifer`, userHome }), false);
+  assert.equal(isWipRunner(wip, { repo: `${userHome}/.booastrum`, userHome }), false);
 
   const formal = {
     pid: 16998,
-    db: `${userHome}/.local/state/roscaelifer/jikerental.db`,
-    config: `${repo}/roscaelifer.toml`,
+    db: `${userHome}/.local/state/booastrum/jikerental.db`,
+    config: `${repo}/booastrum.toml`,
     bdDir: `${repo}/.beads`,
-    formulasDir: `${repo}/.roscaelifer/formulas`,
+    formulasDir: `${repo}/.booastrum/formulas`,
     project: "",
     env: "local",
   };
@@ -249,19 +249,19 @@ test("matchActiveRunner skips and downranks temporary WIP runners", () => {
   const target = { repo, bdDir: `${repo}/.beads`, userHome };
   const wip = {
     pid: 999,
-    db: `${repo}/.roscaelifer/roscaelifer.db`,
+    db: `${repo}/.booastrum/booastrum.db`,
     config: "",
     bdDir: `${repo}/.beads`,
-    formulasDir: `${userHome}/.roscaelifer/formulas`,
+    formulasDir: `${userHome}/.booastrum/formulas`,
     project: "",
     env: "",
   };
   const formal = {
     pid: 100,
-    db: `${userHome}/.local/state/roscaelifer/jikerental.db`,
-    config: `${repo}/roscaelifer.toml`,
+    db: `${userHome}/.local/state/booastrum/jikerental.db`,
+    config: `${repo}/booastrum.toml`,
     bdDir: `${repo}/.beads`,
-    formulasDir: `${repo}/.roscaelifer/formulas`,
+    formulasDir: `${repo}/.booastrum/formulas`,
     project: "",
     env: "",
   };
@@ -274,7 +274,7 @@ test("matchActiveRunner skips and downranks temporary WIP runners", () => {
 
 test("parseTomlTopLevelDb reads only the top-level db", () => {
   const toml = `# shared db for formal run + wip
-db = "~/.local/state/roscaelifer/jikerental.db"
+db = "~/.local/state/booastrum/jikerental.db"
 
 [env.local]
 kind = "local"
@@ -282,7 +282,7 @@ kind = "local"
 [bd]
 db = "/ignored/inside-section.db"
 `;
-  assert.equal(parseTomlTopLevelDb(toml), "~/.local/state/roscaelifer/jikerental.db");
+  assert.equal(parseTomlTopLevelDb(toml), "~/.local/state/booastrum/jikerental.db");
   assert.equal(parseTomlTopLevelDb("db = './state/queue.db' # relative\n[bd]\n"), "./state/queue.db");
   assert.equal(parseTomlTopLevelDb("[bd]\ndb = './ignored.db'\n"), "");
   assert.equal(parseTomlTopLevelDb('db = ""\n'), "");
@@ -303,10 +303,10 @@ test("selectDetectedPaths applies db/formulas/bd/config priority", () => {
     env: "roommate",
   };
 
-  assert.equal(selectDetectedPaths(base).db, `${repo}/.roscaelifer/roscaelifer.db`);
+  assert.equal(selectDetectedPaths(base).db, `${repo}/.booastrum/booastrum.db`);
   assert.equal(selectDetectedPaths({ ...base, stateDb: "/state/jikerental.db" }).db, "/state/jikerental.db");
   assert.equal(selectDetectedPaths({ ...base, stateDb: "/state/jikerental.db", activeRunner: live }).db, "/live/live.db");
-  assert.equal(selectDetectedPaths({ ...base, hasDb: true }).db, `${repo}/.roscaelifer/roscaelifer.db`);
+  assert.equal(selectDetectedPaths({ ...base, hasDb: true }).db, `${repo}/.booastrum/booastrum.db`);
 
   // Top-level `db` beats the state-db guess but loses to a live runner.
   assert.equal(selectDetectedPaths({ ...base, tomlDb: "/shared/jikerental.db" }).db, "/shared/jikerental.db");
@@ -320,7 +320,7 @@ test("selectDetectedPaths applies db/formulas/bd/config priority", () => {
   );
   assert.equal(selectDetectedPaths({ ...base, tomlDb: "/shared/jikerental.db", activeRunner: live }).db, "/live/live.db");
 
-  assert.equal(selectDetectedPaths({ ...base, hasRoscFormulas: true }).formulasDir, `${repo}/.roscaelifer/formulas`);
+  assert.equal(selectDetectedPaths({ ...base, hasRoscFormulas: true }).formulasDir, `${repo}/.booastrum/formulas`);
   assert.equal(selectDetectedPaths({ ...base, hasFormulas: true }).formulasDir, `${repo}/formulas`);
   assert.equal(selectDetectedPaths({ ...base, tomlBd: { dir: "", formulasDir: "./toml/formulas" } }).formulasDir, `${repo}/toml/formulas`);
   assert.equal(selectDetectedPaths({ ...base, activeRunner: live }).formulasDir, "/live/other-formulas");
@@ -329,22 +329,22 @@ test("selectDetectedPaths applies db/formulas/bd/config priority", () => {
   assert.equal(selectDetectedPaths({ ...base, hasBeads: false, tomlBd: { dir: "./custom/beads", formulasDir: "" } }).bdDir, `${repo}/custom/beads`);
   assert.equal(selectDetectedPaths({ ...base, activeRunner: live }).bdDir, "/live/other-beads");
 
-  assert.equal(selectDetectedPaths(base).config, `${repo}/roscaelifer.toml`);
+  assert.equal(selectDetectedPaths(base).config, `${repo}/booastrum.toml`);
   assert.equal(selectDetectedPaths({ ...base, activeRunner: live }).config, "/live/other.toml");
   assert.equal(selectDetectedPaths(base).env, "");
   assert.equal(selectDetectedPaths({ ...base, activeRunner: live }).env, "roommate");
 });
 
 test("detectActiveRunnerMismatch ignores a WIP runner but reports a formal one", async () => {
-  const store = await import("../mods/roscaelifer-queue/store.js");
+  const store = await import("../mods/booastrum-queue/store.js");
   const userHome = "/Users/kokoro";
   const repo = `${userHome}/work/chenlei/JikeRental`;
-  const ctx = { repo, db: `${userHome}/.local/state/roscaelifer/jikerental.db` };
-  const wipPs = String.raw` 16997 roscaelifer run --db ${repo}/.roscaelifer/roscaelifer.db --bd-dir ${repo}/.beads --formulas-dir ${userHome}/.roscaelifer/formulas`;
-  const formalPs = String.raw` 16998 roscaelifer run --db ${userHome}/.local/state/roscaelifer/other.db --bd-dir ${repo}/.beads --formulas-dir ${repo}/.roscaelifer/formulas`;
+  const ctx = { repo, db: `${userHome}/.local/state/booastrum/jikerental.db` };
+  const wipPs = String.raw` 16997 booastrum run --db ${repo}/.booastrum/booastrum.db --bd-dir ${repo}/.beads --formulas-dir ${userHome}/.booastrum/formulas`;
+  const formalPs = String.raw` 16998 booastrum run --db ${userHome}/.local/state/booastrum/other.db --bd-dir ${repo}/.beads --formulas-dir ${repo}/.booastrum/formulas`;
 
   async function probe(stdout) {
-    globalThis.__roscaeliferHerdrMock = {
+    globalThis.__booastrumHerdrMock = {
       checking: () => false,
       home: () => userHome,
       exec: async () => ({ code: 0, stdout }),
@@ -356,23 +356,23 @@ test("detectActiveRunnerMismatch ignores a WIP runner but reports a formal one",
     assert.equal(await probe(wipPs), null);
     const mismatch = await probe([wipPs, formalPs].join("\n"));
     assert.equal(mismatch?.pid, 16998);
-    assert.equal(mismatch?.db, `${userHome}/.local/state/roscaelifer/other.db`);
+    assert.equal(mismatch?.db, `${userHome}/.local/state/booastrum/other.db`);
   } finally {
-    delete globalThis.__roscaeliferHerdrMock;
+    delete globalThis.__booastrumHerdrMock;
   }
 });
 
 test("detectActiveRunnerMismatch expands remote HOME from a single ps probe", async () => {
-  const store = await import("../mods/roscaelifer-queue/store.js");
+  const store = await import("../mods/booastrum-queue/store.js");
   const ctx = {
     machine: "remote",
     repo: "/repos/demo",
-    db: "/repos/demo/.roscaelifer/roscaelifer.db",
+    db: "/repos/demo/.booastrum/booastrum.db",
   };
   const calls = [];
 
   async function probe(dbFlag, remoteHome) {
-    globalThis.__roscaeliferHerdrMock = {
+    globalThis.__booastrumHerdrMock = {
       checking: () => false,
       exec: async (...args) => {
         calls.push(args);
@@ -380,7 +380,7 @@ test("detectActiveRunnerMismatch expands remote HOME from a single ps probe", as
           code: 0,
           stdout: [
             remoteHome,
-            ` 77 roscaelifer run --db ${dbFlag} --bd-dir /repos/demo/.beads`,
+            ` 77 booastrum run --db ${dbFlag} --bd-dir /repos/demo/.beads`,
             "",
           ].join("\n"),
         };
@@ -406,6 +406,6 @@ test("detectActiveRunnerMismatch expands remote HOME from a single ps probe", as
     assert.equal(dollar?.pid, 77);
     assert.equal(dollar?.db, "/remote/other/state/demo.db");
   } finally {
-    delete globalThis.__roscaeliferHerdrMock;
+    delete globalThis.__booastrumHerdrMock;
   }
 });

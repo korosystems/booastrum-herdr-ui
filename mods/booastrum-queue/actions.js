@@ -1,6 +1,6 @@
 import * as fs from "fs/promises";
 import { agents, exec, home, notify, panes, run, spaces, terminals } from "herdr";
-import { execRoscaelifer, hasLiveBeadsDir, resolveBinary } from "./store.js";
+import { execBooastrum, hasLiveBeadsDir, resolveBinary } from "./store.js";
 
 const BUILTIN_WORKER_FORMULAS = {
   "worker-inplace": `name = "worker-inplace"
@@ -163,7 +163,7 @@ async function ensureWorkerFormulaPath(ctx, formulaName) {
   const candidates = [
     ctx?.formulasDir ? `${ctx.formulasDir.replace(/\/+$/, "")}/${cleanName}.toml` : "",
     ctx?.repo ? `${ctx.repo.replace(/\/+$/, "")}/formulas/${cleanName}.toml` : "",
-    `${String(home() || "").replace(/\/+$/, "")}/.roscaelifer/formulas/${cleanName}.toml`,
+    `${String(home() || "").replace(/\/+$/, "")}/.booastrum/formulas/${cleanName}.toml`,
   ].filter(Boolean);
 
   if (ctx?.machine) {
@@ -178,10 +178,10 @@ async function ensureWorkerFormulaPath(ctx, formulaName) {
   if (!template) {
     throw new Error(`Formula ${cleanName}.toml not found in ${ctx?.formulasDir || "formulas"}`);
   }
-  const targetDir = (ctx?.formulasDir || `${String(home() || "").replace(/\/+$/, "")}/.roscaelifer/formulas`).replace(/\/+$/, "");
+  const targetDir = (ctx?.formulasDir || `${String(home() || "").replace(/\/+$/, "")}/.booastrum/formulas`).replace(/\/+$/, "");
   const targetPath = `${targetDir}/${cleanName}.toml`;
   const script = 'mkdir -p "$(dirname "$1")" && if [ ! -e "$1" ]; then printf "%s" "$2" > "$1"; fi';
-  const res = await exec("sh", ["-c", script, "roscaelifer-init-formula", targetPath, template]);
+  const res = await exec("sh", ["-c", script, "booastrum-init-formula", targetPath, template]);
   if (res.code !== 0) {
     throw new Error((res.stderr || res.stdout || `Unable to write ${targetPath}`).trim());
   }
@@ -285,11 +285,11 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
     return busyKeys.has(key);
   }
 
-  async function runCli(args, { timeout = 30000, label = "roscaelifer", ctx: ctxOverride = null } = {}) {
+  async function runCli(args, { timeout = 30000, label = "booastrum", ctx: ctxOverride = null } = {}) {
     const ctx = ctxOverride || getCtx?.();
     if (!ctx) throw new Error("No project context selected");
     const runner = await resolveBinary(ctx);
-    const res = await execRoscaelifer(ctx, runner, args, { timeout });
+    const res = await execBooastrum(ctx, runner, args, { timeout });
     if (res.code !== 0) {
       const msg = (res.stderr || res.stdout || `${label} exited with code ${res.code}`).trim();
       throw new Error(msg);
@@ -374,7 +374,7 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
 
   function beadUpdateArgs(beadId, { formula, env, currentLabels = [], bdStatus = null, wakeDeferred = false } = {}) {
     const labels = Array.isArray(currentLabels) ? currentLabels : [];
-    const args = ["update", beadId, "--add-label", "roscaelifer"];
+    const args = ["update", beadId, "--add-label", "booastrum"];
     if (formula) {
       for (const label of labels) {
         if (typeof label === "string" && label.startsWith("formula:") && label !== `formula:${formula}`) {
@@ -391,7 +391,7 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
       }
       args.push("--add-label", `env:${env}`);
     }
-    for (const bad of ["roscaelifer-failed", "roscaelifer-cancelled", "roscaelifer-invalid"]) {
+    for (const bad of ["booastrum-failed", "booastrum-cancelled", "booastrum-invalid"]) {
       if (labels.includes(bad)) args.push("--remove-label", bad);
     }
     if (wakeDeferred && bdStatus === "deferred") args.push("--status", "open", "--defer", "");
@@ -596,7 +596,7 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
           return { runner: runnerResult };
         },
         {
-          successBody: (r) => `Queued ${beadId} for roscaelifer${runnerStatusSuffix(r?.runner)}`,
+          successBody: (r) => `Queued ${beadId} for booastrum${runnerStatusSuffix(r?.runner)}`,
           cx: optCx || cx,
         },
       );
@@ -628,7 +628,7 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
       return enqueueSerialized(
         `dequeue:${beadId}`,
         `Dequeue ${beadId}`,
-        async () => runBdExec(["update", beadId, "--remove-label", "roscaelifer"], { ctx }),
+        async () => runBdExec(["update", beadId, "--remove-label", "booastrum"], { ctx }),
         { successBody: `Dequeued ${beadId}`, cx },
       );
     },
@@ -663,7 +663,7 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
             bdArgs.push("--description", String(description).trim());
           }
           const labels = [];
-          if (enqueue) labels.push("roscaelifer");
+          if (enqueue) labels.push("booastrum");
           if (formula) labels.push(`formula:${formula}`);
           if (env) labels.push(`env:${env}`);
           if (labels.length > 0) {
@@ -734,15 +734,15 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         async () => {
           const bdActive = await hasLiveBeadsDir(ctx);
           if (bdActive) {
-            const labels = ["roscaelifer", `formula:${formulaName}`];
+            const labels = ["booastrum", `formula:${formulaName}`];
             if (envVal) labels.push(`env:${envVal}`);
             const metadata = {};
-            if (projectVal) metadata["roscaelifer.project"] = projectVal;
-            if (cwdVal) metadata["roscaelifer.var.cwd"] = cwdVal;
-            metadata["roscaelifer.var.provider"] = "pi-worker";
-            if (modelVal) metadata["roscaelifer.var.model"] = modelVal;
-            if (envVal) metadata["roscaelifer.var.env"] = envVal;
-            if (mcpEncoded) metadata["roscaelifer.var.mcp_profile"] = mcpEncoded;
+            if (projectVal) metadata["booastrum.project"] = projectVal;
+            if (cwdVal) metadata["booastrum.var.cwd"] = cwdVal;
+            metadata["booastrum.var.provider"] = "pi-worker";
+            if (modelVal) metadata["booastrum.var.model"] = modelVal;
+            if (envVal) metadata["booastrum.var.env"] = envVal;
+            if (mcpEncoded) metadata["booastrum.var.mcp_profile"] = mcpEncoded;
 
             const bdArgs = [
               "create",
@@ -845,7 +845,7 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
       return enqueueSerialized(
         `approve-review:${beadId}`,
         `Approve Review ${beadId}`,
-        async () => runBdExec(["update", beadId, "--remove-label", "roscaelifer-review"], { ctx }),
+        async () => runBdExec(["update", beadId, "--remove-label", "booastrum-review"], { ctx }),
         { successBody: `Approved ${beadId}`, cx },
       );
     },

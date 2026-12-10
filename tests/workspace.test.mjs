@@ -25,7 +25,7 @@ registerHooks({
       return {
         format: "module",
         source: `
-          const mock = () => globalThis.__roscaeliferHerdrMock || {};
+          const mock = () => globalThis.__booastrumHerdrMock || {};
           export const exec = (...args) => mock().exec?.(...args) ?? { code: 0, stdout: "", stderr: "" };
           export const checking = () => mock().checking?.() ?? true;
           export const home = () => mock().home?.() ?? "/home/tester";
@@ -85,17 +85,17 @@ registerHooks({
   },
 });
 
-const store = await import("../mods/roscaelifer-queue/store.js");
-const actionsMod = await import("../mods/roscaelifer-queue/actions.js");
-const boardMod = await import("../mods/roscaelifer-queue/board.js");
-const depsMod = await import("../mods/roscaelifer-queue/deps.js");
+const store = await import("../mods/booastrum-queue/store.js");
+const actionsMod = await import("../mods/booastrum-queue/actions.js");
+const boardMod = await import("../mods/booastrum-queue/board.js");
+const depsMod = await import("../mods/booastrum-queue/deps.js");
 
 function withHerdrMock(mock, fn) {
-  globalThis.__roscaeliferHerdrMock = mock;
+  globalThis.__booastrumHerdrMock = mock;
   return Promise.resolve()
     .then(fn)
     .finally(() => {
-      delete globalThis.__roscaeliferHerdrMock;
+      delete globalThis.__booastrumHerdrMock;
     });
 }
 
@@ -105,9 +105,9 @@ function project(id, name, overrides = {}) {
     name,
     repo: `/repos/${id}`,
     machine: "",
-    db: `/repos/${id}/.roscaelifer/roscaelifer.db`,
+    db: `/repos/${id}/.booastrum/booastrum.db`,
     bdDir: `/repos/${id}/.beads`,
-    config: `/repos/${id}/roscaelifer.toml`,
+    config: `/repos/${id}/booastrum.toml`,
     formulasDir: `/repos/${id}/formulas`,
     bin: "",
     env: "",
@@ -133,7 +133,7 @@ function makeQueue(projectId, items, extra = {}) {
     events: [],
     mirrorIntegrations: [],
     intakePreview: [],
-    runner: { active: false, lock_held: false, db: `/repos/${projectId}/.roscaelifer/roscaelifer.db` },
+    runner: { active: false, lock_held: false, db: `/repos/${projectId}/.booastrum/booastrum.db` },
     bdAvailable: true,
     bdError: null,
     defaultEnv: "local",
@@ -540,14 +540,14 @@ test("resolveWorktreeOwnerSpace matches envSpace by id, machine-prefixed id and 
 
 test("resolveWorktreeOwnerSpace takes the deepest project folder and skips container dirs", () => {
   const homeDir = "/Users/tester";
-  const repo = { id: "space-repo", name: "Repo", folder: "/Users/tester/work/roscaelifer/", machine: "" };
+  const repo = { id: "space-repo", name: "Repo", folder: "/Users/tester/work/booastrum/", machine: "" };
   const workRoot = { id: "space-work", name: "Work", folder: "/Users/tester/work", machine: "" };
   const spaces = [workRoot, repo];
 
   assert.equal(
     actionsMod.resolveWorktreeOwnerSpace({
       spaces,
-      projectRepo: "/Users/tester/work/roscaelifer",
+      projectRepo: "/Users/tester/work/booastrum",
       homeDir,
     }),
     repo,
@@ -555,7 +555,7 @@ test("resolveWorktreeOwnerSpace takes the deepest project folder and skips conta
   assert.equal(
     actionsMod.resolveWorktreeOwnerSpace({
       spaces,
-      projectRepo: "/Users/tester/work/roscaelifer/.worktrees/wt-1",
+      projectRepo: "/Users/tester/work/booastrum/.worktrees/wt-1",
       homeDir,
     }),
     repo,
@@ -564,7 +564,7 @@ test("resolveWorktreeOwnerSpace takes the deepest project folder and skips conta
   assert.equal(
     actionsMod.resolveWorktreeOwnerSpace({
       spaces: [{ id: "space-x", name: "X", folder: "/Users/tester/work/rosc", machine: "" }],
-      projectRepo: "/Users/tester/work/roscaelifer",
+      projectRepo: "/Users/tester/work/booastrum",
       homeDir,
     }),
     null,
@@ -586,7 +586,7 @@ test("resolveWorktreeOwnerSpace takes the deepest project folder and skips conta
     assert.equal(
       actionsMod.resolveWorktreeOwnerSpace({
         spaces: [container],
-        projectRepo: `${homeDir}/work/roscaelifer`,
+        projectRepo: `${homeDir}/work/booastrum`,
         homeDir,
       }),
       null,
@@ -597,7 +597,7 @@ test("resolveWorktreeOwnerSpace takes the deepest project folder and skips conta
 
 test("openWorktree selects the owning space and opens a tab there", async () => {
   const runs = [];
-  const owner = { id: "space-repo", name: "Repo", folder: "/Users/tester/work/roscaelifer", machine: "" };
+  const owner = { id: "space-repo", name: "Repo", folder: "/Users/tester/work/booastrum", machine: "" };
   await withHerdrMock(
     {
       spaces: () => [owner],
@@ -608,8 +608,8 @@ test("openWorktree selects the owning space and opens a tab there", async () => 
       const actions = makeActionsClient();
       actions.openWorktree({
         name: "rsc-1",
-        folder: "/Users/tester/work/roscaelifer/.worktrees/wt-1",
-        projectRepo: "/Users/tester/work/roscaelifer",
+        folder: "/Users/tester/work/booastrum/.worktrees/wt-1",
+        projectRepo: "/Users/tester/work/booastrum",
       });
     },
   );
@@ -620,7 +620,7 @@ test("openWorktree selects the owning space and opens a tab there", async () => 
       "tab.new",
       {
         space: "space-repo",
-        folder: "/Users/tester/work/roscaelifer/.worktrees/wt-1",
+        folder: "/Users/tester/work/booastrum/.worktrees/wt-1",
         name: "rsc-1",
       },
     ],
@@ -1082,23 +1082,23 @@ test("normalizeQueue resolves dispatch model from attempt, vars, metadata, and s
       available: true,
       ready_ids: ["rsc-3"],
       issues: [
-        { id: "rsc-1", title: "Issue 1", status: "in_progress", labels: ["roscaelifer"] },
-        { id: "rsc-2", title: "Issue 2", status: "open", labels: ["roscaelifer"] },
+        { id: "rsc-1", title: "Issue 1", status: "in_progress", labels: ["booastrum"] },
+        { id: "rsc-2", title: "Issue 2", status: "open", labels: ["booastrum"] },
         {
           id: "rsc-3",
           title: "Metadata fallback",
           status: "open",
-          labels: ["roscaelifer", "formula:static-formula"],
+          labels: ["booastrum", "formula:static-formula"],
           metadata: {
-            "roscaelifer.var.provider": "pi-worker",
-            "roscaelifer.var.model": "group/fast",
+            "booastrum.var.provider": "pi-worker",
+            "booastrum.var.model": "group/fast",
           },
         },
         {
           id: "rsc-4",
           title: "Static formula step fallback",
           status: "open",
-          labels: ["roscaelifer", "formula:static-formula"],
+          labels: ["booastrum", "formula:static-formula"],
         },
       ],
     },
@@ -1335,7 +1335,7 @@ test("mergeNormalizedQueues folds closed_counts into project stats and preserves
   assert.equal(q3.columns.closed, q2.columns.closed);
   assert.equal(q3.columns.ready, q2.columns.ready);
 
-  const board = new boardMod.BoardController({}, { mode: "roscaelifer" });
+  const board = new boardMod.BoardController({}, { mode: "booastrum" });
   assert.deepEqual(board.closedHeaderSummary(q3, { projectFilter: "all", showEphemeral: true }), { omitted: 110, truncated: true });
   assert.deepEqual(board.closedHeaderSummary(q3, { projectFilter: "alpha", showEphemeral: false }), { omitted: 70, truncated: true });
   assert.deepEqual(board.closedHeaderSummary(q3, { projectFilter: "beta", showEphemeral: true }), { omitted: 10, truncated: true });

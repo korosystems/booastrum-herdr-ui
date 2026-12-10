@@ -1,6 +1,6 @@
-# roscaelifer-herdr-ui
+# booastrum-herdr-ui
 
-A Herdr mod (`roscaelifer-queue`) and layout (`roscaelifer.json`) for operating the `roscaelifer` execution queue and `bd` (beads) issue tracker side by side with live Herdr agent terminals.
+A Herdr mod (`booastrum-queue`) and layout (`booastrum.json`) for operating the `booastrum` execution queue and `bd` (beads) issue tracker side by side with live Herdr agent terminals.
 
 ## Install & Verify
 
@@ -11,7 +11,7 @@ Install the mod into your Herdr config directory (`~/.config/herdr-app` or `$HER
 # or: mise run install
 ```
 
-To also install the example workspace layout (`layouts/roscaelifer.json`):
+To also install the example workspace layout (`layouts/booastrum.json`):
 
 ```bash
 ./scripts/install-mod.sh --with-layout
@@ -31,7 +31,7 @@ Uninstall (removes the installed mod, and the layout when `--with-layout` is giv
 ./scripts/install-mod.sh --uninstall --with-layout
 ```
 
-A copied layout is only replaced when it is unchanged, a symlink, or `--force` is passed, so local edits to `roscaelifer.json` are preserved by default. `--force` also allows replacing a `mods/roscaelifer-queue` directory that does not look like a previous install.
+A copied layout is only replaced when it is unchanged, a symlink, or `--force` is passed, so local edits to `booastrum.json` are preserved by default. `--force` also allows replacing a `mods/booastrum-queue` directory that does not look like a previous install.
 
 Validate the mod with Herdr's static check:
 
@@ -47,11 +47,11 @@ node --test tests/*.test.mjs
 # or: mise run test
 ```
 
-Select the `roscaelifer` layout in Herdr (`Layout` -> `roscaelifer`) or embed `{ "mod": "roscaelifer-queue", "props": {} }` in any custom layout block.
+Select the `booastrum` layout in Herdr (`Layout` -> `booastrum`) or embed `{ "mod": "booastrum-queue", "props": {} }` in any custom layout block.
 
 ## Project Configuration & `props`
 
-The top-bar `project-picker` opens **Project Configuration**. It manages the global file `~/.config/roscaelifer/projects.json`, whose version 1 shape is:
+The top-bar `project-picker` opens **Project Configuration**. It manages the global file `~/.config/booastrum/projects.json`, whose version 1 shape is:
 
 ```json
 {
@@ -63,9 +63,9 @@ The top-bar `project-picker` opens **Project Configuration**. It manages the glo
       "name": "JikeRental",
       "repo": "/Users/kokoro/work/chenlei/JikeRental",
       "machine": "",
-      "db": "/Users/kokoro/work/chenlei/JikeRental/.roscaelifer/roscaelifer.db",
+      "db": "/Users/kokoro/work/chenlei/JikeRental/.booastrum/booastrum.db",
       "bdDir": "/Users/kokoro/work/chenlei/JikeRental/.beads",
-      "config": "/Users/kokoro/work/chenlei/JikeRental/roscaelifer.toml",
+      "config": "/Users/kokoro/work/chenlei/JikeRental/booastrum.toml",
       "formulasDir": "/Users/kokoro/work/chenlei/JikeRental/formulas",
       "bin": "",
       "env": "",
@@ -75,7 +75,7 @@ The top-bar `project-picker` opens **Project Configuration**. It manages the glo
 }
 ```
 
-A Project needs a non-empty `name` and at least one of `repo`, `db`, `bdDir`, `config`, or `formulasDir`. The name is user-defined and does not have to match the repository directory. `Project Configuration` lists saved projects, supports `+ New Project`, `Auto-Detect`, folder browsing with path derivation, `Save & Activate` / `Create & Activate`, deletion, and `Use Auto-Detect`. Missing or invalid global JSON falls back to an empty in-memory configuration; valid legacy `roscaelifer.repoHistory.v1` and `roscaelifer.activeRepo.v1` entries are migrated in memory and saved when the user next saves a project.
+A Project needs a non-empty `name` and at least one of `repo`, `db`, `bdDir`, `config`, or `formulasDir`. The name is user-defined and does not have to match the repository directory. `Project Configuration` lists saved projects, supports `+ New Project`, `Auto-Detect`, folder browsing with path derivation, `Save & Activate` / `Create & Activate`, deletion, and `Use Auto-Detect`. Missing or invalid global JSON falls back to an empty in-memory configuration; valid legacy `booastrum.repoHistory.v1` and `booastrum.activeRepo.v1` entries are migrated in memory and saved when the user next saves a project.
 
 ### Multi-Project Panel
 
@@ -86,7 +86,7 @@ A Project needs a non-empty `name` and at least one of `repo`, `db`, `bdDir`, `c
   "version": 1,
   "activeProject": "jikerental",
   "panelMode": "multi",
-  "pinnedProjects": ["jikerental", "roscaelifer"],
+  "pinnedProjects": ["jikerental", "booastrum"],
   "projects": []
 }
 ```
@@ -110,20 +110,20 @@ Context resolution for an empty `props` block is ordered as follows: the session
 Supported block `props` fields are:
 
 - `repo`: optional project root directory
-- `db`: path to `roscaelifer.db`
+- `db`: path to `booastrum.db`
 - `bdDir`: path to `.beads` directory
-- `config`: path to `roscaelifer.toml`
+- `config`: path to `booastrum.toml`
 - `formulasDir`: path to `formulas/` directory
-- `bin`: explicit path to the `roscaelifer` executable
+- `bin`: explicit path to the `booastrum` executable
 - `env`: default environment name; `auto` defers env selection to the scheduler (see `Queue (Kanban)` above)
 - `projects`: optional array of project objects (`id`, `name`, `repo`, `db`, `bdDir`, `config`, `formulasDir`, `machine`, `bin`, `env`) that overrides the saved `panelMode` / `pinnedProjects` selection for this block
 - `dialogType`: internal modal prop (`enqueue`, `create`, `reject`, `clean-preview`, `project-config`; `repo-config` remains accepted for compatibility)
 
-If `roscaelifer` is not on `PATH` (or `~/.local/bin/roscaelifer`, `~/go/bin/roscaelifer`), and `repo/cmd/roscaelifer/main.go` exists with `go` available, it falls back to `go run ./cmd/roscaelifer`.
+If `booastrum` is not on `PATH` (or `~/.local/bin/booastrum`, `~/go/bin/booastrum`), and `repo/cmd/booastrum/main.go` exists with `go` available, it falls back to `go run ./cmd/booastrum`.
 
 ## Views
 
-- **Queue (Kanban)**: Six columns — `Ready`, `Queue`, `Running`, `Needs Action`, `Review`, and `Closed` — with environment capacity pills, `Queued only` filter, search input, card priority/agent status badges, step progress bar, and inline action buttons (`Enqueue`, `Dispatch`, `Options`, `Dequeue`, `Peek`, `Focus`, `Cancel`, `Approve`, `Retry`, `Re-queue`, `Pass`, `Reject`, `Clean`, `Reopen`). `Queue` holds work already waiting to run — `roscaelifer`-labelled beads awaiting intake/dependencies/a tick, plus active tasks whose steps are all still pending a concurrency slot — while `Running` only holds tasks with a step actually executing.
+- **Queue (Kanban)**: Six columns — `Ready`, `Queue`, `Running`, `Needs Action`, `Review`, and `Closed` — with environment capacity pills, `Queued only` filter, search input, card priority/agent status badges, step progress bar, and inline action buttons (`Enqueue`, `Dispatch`, `Options`, `Dequeue`, `Peek`, `Focus`, `Cancel`, `Approve`, `Retry`, `Re-queue`, `Pass`, `Reject`, `Clean`, `Reopen`). `Queue` holds work already waiting to run — `booastrum`-labelled beads awaiting intake/dependencies/a tick, plus active tasks whose steps are all still pending a concurrency slot — while `Running` only holds tasks with a step actually executing.
 
   Environments come only from the backend `[env.*]` config: the env tabs are built from `config.envs`, so a task without a concrete env is simply filtered out of a specific-env tab and never gets an `env:auto` chip. If the selected env filter disappears from the config, the filter safely falls back to `All Envs`.
 
@@ -131,26 +131,26 @@ If `roscaelifer` is not on `PATH` (or `~/.local/bin/roscaelifer`, `~/go/bin/rosc
 - **Epics & Deps**: Epic sidebar with completion progress bars paired with topological `Wave 0`, `Wave 1`, ... lanes derived from `blocks` dependencies, `Blocked by` / `Unlocks` chips, click-to-highlight upstream/downstream chain, and a `Mirror Integrations` table.
 - **Mirror & Events**: `Mirror Integrations` table (`group_id`, `target_branch`, `status`, `commit_sha`, `detail`) above a searchable stream of task/step state transitions (`from -> to`).
 - **Inspector Drawer**: Right-hand panel (`280px`–`420px`) showing bead/task IDs, priority, labels, metadata (`Env`, `Formula`, `Project`, `Branch`, `Worktree`, `Terminal`, `Link`), Markdown-rendered description, acceptance criteria, notes, and latest attempt reply, expandable pipeline steps with attempt counts/rounds/elapsed time, `Live Terminal` (`Peek`, `Focus`, `Keep`, `Open Worktree`, and manual `Refresh` running `hc read <addr> --lines 35`), and task event timeline.
-- **Dialogs**: Modal overlays for `Enqueue Bead`, `Create Bead` (with formula, env, `blocks`, and immediate enqueue toggle), `Reject Review` (required feedback note + reopen), `Cleanup Preview` (`roscaelifer clean --dry-run --json`), and `Project Configuration` (saved Projects, folder pickers, Auto-Detect, activation, deletion, and global `projects.json` persistence).
+- **Dialogs**: Modal overlays for `Enqueue Bead`, `Create Bead` (with formula, env, `blocks`, and immediate enqueue toggle), `Reject Review` (required feedback note + reopen), `Cleanup Preview` (`booastrum clean --dry-run --json`), and `Project Configuration` (saved Projects, folder pickers, Auto-Detect, activation, deletion, and global `projects.json` persistence).
 
 ## Keyboard Shortcuts
 
-When the `roscaelifer-queue` block is focused (outside search input):
+When the `booastrum-queue` block is focused (outside search input):
 
 | Key | Action |
 | --- | --- |
-| `1` / `2` / `3` / `4` | Switch between `Beads`, `Roscaelifer`, `Epics & Deps`, and `Mirror & Events` |
+| `1` / `2` / `3` / `4` | Switch between `Beads`, `Booastrum`, `Epics & Deps`, and `Mirror & Events` |
 | `/` | Switch to `Queue` and focus search input (`Esc` blurs back to board) |
 | `j` / `Down`, `k` / `Up` | Select next / previous visible card in `Queue` |
 | `Esc` | Deselect current card / close Inspector drawer |
 | `n` | Open `Create Bead` dialog |
-| `t` | Run `roscaelifer tick` |
+| `t` | Run `booastrum tick` |
 | `r` | Refresh snapshot and context |
 
 ## Files
 
-- `mods/roscaelifer-queue/` — Herdr mod (`mod.json`, `main.js`, `store.js`, `actions.js`, `board.js`, `inspector.js`, `dialogs.js`, `deps.js`, `icons/*.svg`)
-- `layouts/roscaelifer.json` — Split workspace layout with sidebar, tabs, `roscaelifer-queue`, active terminal pane, collapsible `files`/`changes` stack, and `workspace-status` bar
+- `mods/booastrum-queue/` — Herdr mod (`mod.json`, `main.js`, `store.js`, `actions.js`, `board.js`, `inspector.js`, `dialogs.js`, `deps.js`, `icons/*.svg`)
+- `layouts/booastrum.json` — Split workspace layout with sidebar, tabs, `booastrum-queue`, active terminal pane, collapsible `files`/`changes` stack, and `workspace-status` bar
 - `scripts/install-mod.sh` — Copies the mod (and optionally the layout) into `$HERDR_APP_HOME`; `--symlink` for local development, `--uninstall` to remove, `--force` to overwrite non-install targets or a locally edited layout
 - `scripts/check.sh` — Runs `herdr-app check` on the installed mod
 - `mise.toml` — `mise run install` / `install-with-layout` / `install-symlink` / `check` / `test` task shortcuts

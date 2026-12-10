@@ -42,7 +42,7 @@ registerHooks({
 });
 
 const { normalizeQueue, countPendingCleanups, normalizeCleanPreview } = await import(
-  "../mods/roscaelifer-queue/store.js"
+  "../mods/booastrum-queue/store.js"
 );
 
 test("normalizeQueue treats authoritative task.pending_cleanups as truth over stale sidecars", () => {
@@ -64,12 +64,12 @@ test("normalizeQueue treats authoritative task.pending_cleanups as truth over st
     ],
     sidecars: [
       {
-        marker: "[roscaelifer:task-act/implement#1]",
+        marker: "[booastrum:task-act/implement#1]",
         pane_id: "t1",
         pending_cleanup: true,
       },
       {
-        marker: "[roscaelifer:task-leg/implement#1]",
+        marker: "[booastrum:task-leg/implement#1]",
         pane_id: "t2",
         pending_cleanup: true,
       },
@@ -105,7 +105,7 @@ test("normalizeCleanPreview parses actions, skipped, and errors", () => {
     dry_run: true,
     all_pending: true,
     actions: [],
-    skipped: [{ marker: "[roscaelifer:t1/impl#1]", pane_id: "t1", reason: "active" }],
+    skipped: [{ marker: "[booastrum:t1/impl#1]", pane_id: "t1", reason: "active" }],
   });
   assert.equal(skippedOnly.empty, false);
   assert.equal(skippedOnly.actions.length, 0);

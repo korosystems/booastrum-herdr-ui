@@ -58,7 +58,7 @@ import { DialogHandler } from "./dialogs.js";
 
 const TABS = [
   { id: "beads", label: "Beads" },
-  { id: "queue", label: "Roscaelifer" },
+  { id: "queue", label: "Booastrum" },
   { id: "deps", label: "Epics & Deps" },
   { id: "mirror", label: "Mirror & Events" },
 ];
@@ -69,10 +69,10 @@ const WATCH_RETRY_COOLDOWN_MS = 60000;
 const MAX_CONCURRENT_SNAPSHOTS = 2;
 const DETAIL_CACHE_TTL_MS = 20000;
 const DETAIL_CACHE_MAX = 50;
-const SHOW_EPHEMERAL_KEY = "roscaelifer.showEphemeral.v2";
-const SHOW_DEFERRED_KEY = "roscaelifer.showDeferred.v1";
-const COUNT_CLOSED_STATS_KEY = "roscaelifer.countClosedStats.v1";
-const ACTIVE_TAB_KEY = "roscaelifer.activeTab.v1";
+const SHOW_EPHEMERAL_KEY = "booastrum.showEphemeral.v2";
+const SHOW_DEFERRED_KEY = "booastrum.showDeferred.v1";
+const COUNT_CLOSED_STATS_KEY = "booastrum.countClosedStats.v1";
+const ACTIVE_TAB_KEY = "booastrum.activeTab.v1";
 
 function isHerdrWindowVisible() {
   try {
@@ -207,7 +207,7 @@ function topButton(id, label, iconPath, { bg, fg, border, busy = false, badge = 
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click(onClick)
     .when(busy, (el) =>
-      el.child(svg("mods/roscaelifer-queue/icons/spinner.svg").size(12).flex_none().spin(900)),
+      el.child(svg("mods/booastrum-queue/icons/spinner.svg").size(12).flex_none().spin(900)),
     )
     .when(!busy && Boolean(iconPath), (el) =>
       el.child(svg(iconPath).size(13).flex_none()),
@@ -226,7 +226,7 @@ function topButton(id, label, iconPath, { bg, fg, border, busy = false, badge = 
     );
 }
 
-export default class RoscaeliferQueue extends View {
+export default class BooastrumQueue extends View {
   init(rawProps, cx) {
     const initProps = {
       ...(rawProps && typeof rawProps === "object" ? rawProps : {}),
@@ -300,18 +300,18 @@ export default class RoscaeliferQueue extends View {
     this._normBase = null;
     this._normLiveFp = null;
     this._normQueue = null;
-    this.lastRefreshSignal = shared("roscaelifer.refresh") ?? null;
-    this.lastOverrideSignal = JSON.stringify(shared("roscaelifer.ctxOverride") ?? null);
+    this.lastRefreshSignal = shared("booastrum.refresh") ?? null;
+    this.lastOverrideSignal = JSON.stringify(shared("booastrum.ctxOverride") ?? null);
     this.lastHerdrLocation = this.locationKey();
     this.signalTimer = null;
     this.projectsConfig = null;
 
     this.beadsBoard = new BoardController(cx, { mode: "beads" });
-    this.board = new BoardController(cx, { mode: "roscaelifer" });
+    this.board = new BoardController(cx, { mode: "booastrum" });
     this.inspector = new InspectorController(cx);
     this.deps = new DepsController(cx);
 
-    const guessedCtx = guessInitialContext(initProps, shared("roscaelifer.ctxOverride") ?? null);
+    const guessedCtx = guessInitialContext(initProps, shared("booastrum.ctxOverride") ?? null);
     if (guessedCtx) {
       // Adopt the guessed context even without a cached snapshot, so the first render
       // does not see `!this.ctx` and kick off a second, competing refresh.
@@ -332,7 +332,7 @@ export default class RoscaeliferQueue extends View {
         if (actionCx) {
           this.refresh(actionCx, { forceContext: false, preempt: true });
         } else {
-          setShared("roscaelifer.refresh", Date.now());
+          setShared("booastrum.refresh", Date.now());
         }
       },
     });
@@ -602,7 +602,7 @@ export default class RoscaeliferQueue extends View {
       const projectId = ctx.projectId || contextKey(ctx);
       const dirs = new Set();
       if (ctx.repo) {
-        dirs.add(`${ctx.repo}/.roscaelifer`);
+        dirs.add(`${ctx.repo}/.booastrum`);
         dirs.add(`${ctx.repo}/.beads`);
       }
       if (ctx.bdDir) dirs.add(ctx.bdDir);
@@ -765,7 +765,7 @@ export default class RoscaeliferQueue extends View {
     this.refreshTask = cx.spawn(async (cx) => {
       try {
         const rawProps = props() ?? {};
-        const sharedOverride = shared("roscaelifer.ctxOverride") ?? null;
+        const sharedOverride = shared("booastrum.ctxOverride") ?? null;
         // projects.json can change outside this view (dialog save, external edit),
         // so re-read it on every refresh; it is a single local file.
         {
@@ -836,7 +836,7 @@ export default class RoscaeliferQueue extends View {
         if (!this.ctx) {
           this.snapshot = null;
           this.queue = null;
-          this.error = "No roscaelifer project detected. Open Project Config to select or create one.";
+          this.error = "No booastrum project detected. Open Project Config to select or create one.";
           return;
         }
 
@@ -972,7 +972,7 @@ export default class RoscaeliferQueue extends View {
       this._multiBase = null;
       this._multiFp = null;
       this._multiQueue = null;
-      this.error = "No roscaelifer project detected. Open Project Config to select or create one.";
+      this.error = "No booastrum project detected. Open Project Config to select or create one.";
       return;
     }
 
@@ -1073,9 +1073,9 @@ export default class RoscaeliferQueue extends View {
         }
       }
       if (savedProject) {
-        setShared("roscaelifer.ctxOverride", null);
+        setShared("booastrum.ctxOverride", null);
       } else {
-        setShared("roscaelifer.ctxOverride", {
+        setShared("booastrum.ctxOverride", {
           ...ctx,
           db: mismatch.db,
           formulasDir: mismatch.formulasDir || ctx.formulasDir,
@@ -1086,7 +1086,7 @@ export default class RoscaeliferQueue extends View {
           updatedAt: Date.now(),
         });
       }
-      setShared("roscaelifer.refresh", Date.now());
+      setShared("booastrum.refresh", Date.now());
       this.runnerMismatch = null;
       switchCx.notify();
       this.refresh(switchCx, { forceContext: true, preempt: true });
@@ -1343,7 +1343,7 @@ export default class RoscaeliferQueue extends View {
     }));
 
     openOverlay({
-      mod: "roscaelifer-queue",
+      mod: "booastrum-queue",
       kind: "dialog",
       modal: true,
       width: size.width,
@@ -1525,7 +1525,7 @@ export default class RoscaeliferQueue extends View {
               .hover((s) => s.bg(t.hover))
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .on_click(() => this.openDialog("project-config"))
-              .child(svg("mods/roscaelifer-queue/icons/folder.svg").size(13).flex_none().text_color(t.muted))
+              .child(svg("mods/booastrum-queue/icons/folder.svg").size(13).flex_none().text_color(t.muted))
               .child(div().max_w(180).truncate().child(pickerLabel)),
           )
           .child(
@@ -1541,7 +1541,7 @@ export default class RoscaeliferQueue extends View {
               .text_color(runnerActive ? t.working || t.accent : t.dim)
               .when(runnerActive, (el) =>
                 el.child(
-                  svg("mods/roscaelifer-queue/icons/spinner.svg")
+                  svg("mods/booastrum-queue/icons/spinner.svg")
                     .size(10)
                     .flex_none()
                     .spin(900),
@@ -1586,7 +1586,7 @@ export default class RoscaeliferQueue extends View {
           .gap(6)
           .items_center()
           .child(
-            topButton("btn-new-wip", "New WIP Card", "mods/roscaelifer-queue/icons/plus.svg", {
+            topButton("btn-new-wip", "New WIP Card", "mods/booastrum-queue/icons/plus.svg", {
               bg: t.raised,
               fg: t.foreground,
               border: t.border,
@@ -1594,14 +1594,14 @@ export default class RoscaeliferQueue extends View {
             }),
           )
           .child(
-            topButton("btn-new-bead", "New Bead", "mods/roscaelifer-queue/icons/plus.svg", {
+            topButton("btn-new-bead", "New Bead", "mods/booastrum-queue/icons/plus.svg", {
               bg: t.solid,
               fg: t.solid_foreground,
               onClick: () => this.openDialog("create"),
             }),
           )
           .child(
-            topButton("btn-tick", "Tick", "mods/roscaelifer-queue/icons/play.svg", {
+            topButton("btn-tick", "Tick", "mods/booastrum-queue/icons/play.svg", {
               bg: t.raised,
               fg: t.foreground,
               border: t.border,
@@ -1610,7 +1610,7 @@ export default class RoscaeliferQueue extends View {
             }),
           )
           .child(
-            topButton("btn-clean", "Clean Pending", "mods/roscaelifer-queue/icons/clean.svg", {
+            topButton("btn-clean", "Clean Pending", "mods/booastrum-queue/icons/clean.svg", {
               bg: t.raised,
               fg: pendingCleanups > 0 ? t.blocked || t.ansi3 : t.muted,
               border: t.border,
@@ -1619,7 +1619,7 @@ export default class RoscaeliferQueue extends View {
             }),
           )
           .child(
-            topButton("btn-refresh", "Refresh", "mods/roscaelifer-queue/icons/refresh.svg", {
+            topButton("btn-refresh", "Refresh", "mods/booastrum-queue/icons/refresh.svg", {
               bg: t.raised,
               fg: t.foreground,
               border: t.border,
@@ -1635,8 +1635,8 @@ export default class RoscaeliferQueue extends View {
       return this.dialog.render(cx);
     }
 
-    const refreshSignal = shared("roscaelifer.refresh") ?? null;
-    const overrideSignal = JSON.stringify(shared("roscaelifer.ctxOverride") ?? null);
+    const refreshSignal = shared("booastrum.refresh") ?? null;
+    const overrideSignal = JSON.stringify(shared("booastrum.ctxOverride") ?? null);
     const loc = this.locationKey();
     const overrideChanged = overrideSignal !== this.lastOverrideSignal;
     const refreshChanged = refreshSignal !== this.lastRefreshSignal;
@@ -1862,8 +1862,8 @@ export default class RoscaeliferQueue extends View {
                     .justify_center()
                     .gap(8)
                     .text_color(t.muted)
-                    .child(svg("mods/roscaelifer-queue/icons/spinner.svg").size(16).spin(900))
-                    .child("Loading roscaelifer queue…"),
+                    .child(svg("mods/booastrum-queue/icons/spinner.svg").size(16).spin(900))
+                    .child("Loading booastrum queue…"),
                 ),
               )
               .when(Boolean(queue) && this.tab === "beads", (el) =>

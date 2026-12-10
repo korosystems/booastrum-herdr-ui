@@ -187,9 +187,9 @@ registerHooks({
 globalThis.__deferTestExecCalls = execCalls;
 globalThis.__deferTestNotifications = notifications;
 
-const { createActions } = await import("../mods/roscaelifer-queue/actions.js");
-const { InspectorController } = await import("../mods/roscaelifer-queue/inspector.js");
-const { BoardController } = await import("../mods/roscaelifer-queue/board.js");
+const { createActions } = await import("../mods/booastrum-queue/actions.js");
+const { InspectorController } = await import("../mods/booastrum-queue/inspector.js");
+const { BoardController } = await import("../mods/booastrum-queue/board.js");
 
 function collectElementsById(root, out = new Map()) {
   if (!root || typeof root !== "object") return out;
@@ -289,7 +289,7 @@ test("InspectorController renders Defer / Undefer / Close / Reopen according to 
   assert.equal(openIds.get("insp-act-close-bead")._bg, "#8b7cf618");
   assert.equal(openIds.get("insp-act-close-bead")._borderColor, "#8b7cf655");
   assert.ok(!openIds.has("insp-act-undefer-bead"), "open bead should not show Undefer");
-  const inspRscGroup = collectElementsById(openIds.get("insp-actions-roscaelifer"));
+  const inspRscGroup = collectElementsById(openIds.get("insp-actions-booastrum"));
   assert.ok(inspRscGroup.has("insp-act-enqueue"));
   assert.ok(inspRscGroup.has("insp-act-dispatch"));
   assert.ok(!inspRscGroup.has("insp-act-defer-bead"));
@@ -360,7 +360,7 @@ test("InspectorController renders Defer / Undefer / Close / Reopen according to 
         taskStatus: "active",
         title: "Active bead",
         bdStatus: "in_progress",
-        labels: ["roscaelifer"],
+        labels: ["booastrum"],
       },
       actions,
       ctx: { repo: "/tmp/repo" },
@@ -416,8 +416,8 @@ test("BoardController.renderCardActions omits Defer / Undefer from outer cards a
   assert.ok(!beadsDeferred.has("act-undefer-b-2"));
   assert.ok(!beadsDeferred.has("act-defer-b-2"));
 
-  // Roscaelifer mode (ready & closed columns)
-  board.mode = "roscaelifer";
+  // Booastrum mode (ready & closed columns)
+  board.mode = "booastrum";
   const rscOpen = collectElementsById(
     board.renderCardActions(
       { id: "r-1", beadId: "r-1", column: "ready", bdStatus: "open", labels: [] },

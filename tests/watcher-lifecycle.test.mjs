@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
 // `main.js` imports `herdr`, `gpui-kit`, and `gpui-base`, while `store.js` uses
-// gpui-shell's `fs/promises` (`fs.exists`). Stub them so RoscaeliferQueue's
+// gpui-shell's `fs/promises` (`fs.exists`). Stub them so BooastrumQueue's
 // watcher, close, visibility, and workspace concurrency logic can be tested
 // deterministically under plain Node.
 registerHooks({
@@ -27,7 +27,7 @@ registerHooks({
       return {
         format: "module",
         source: `
-          const mock = () => globalThis.__roscaeliferLifecycleMock || {};
+          const mock = () => globalThis.__booastrumLifecycleMock || {};
           export const agents = () => mock().agents?.() ?? [];
           export const checking = () => mock().checking?.() ?? false;
           export const closeOverlay = (...args) => mock().closeOverlay?.(...args) ?? null;
@@ -59,7 +59,7 @@ registerHooks({
       return {
         format: "module",
         source: `
-          const mock = () => globalThis.__roscaeliferLifecycleMock || {};
+          const mock = () => globalThis.__booastrumLifecycleMock || {};
           export const exists = async (p) => mock().exists ? Boolean(await mock().exists(p)) : false;
         `,
         shortCircuit: true,
@@ -136,7 +136,7 @@ registerHooks({
   },
 });
 
-const { default: RoscaeliferQueue } = await import("../mods/roscaelifer-queue/main.js");
+const { default: BooastrumQueue } = await import("../mods/booastrum-queue/main.js");
 
 function deferred() {
   let resolve;
@@ -229,11 +229,11 @@ function createMockCx() {
 }
 
 function withLifecycleMock(mock, fn) {
-  globalThis.__roscaeliferLifecycleMock = mock;
+  globalThis.__booastrumLifecycleMock = mock;
   return Promise.resolve()
     .then(fn)
     .finally(() => {
-      delete globalThis.__roscaeliferLifecycleMock;
+      delete globalThis.__booastrumLifecycleMock;
     });
 }
 
@@ -278,7 +278,7 @@ test("init under checking() starts zero HostModule async tasks", async () => {
       },
     },
     async () => {
-      const view = new RoscaeliferQueue();
+      const view = new BooastrumQueue();
       view.init({}, cx);
       await cx.flush();
       assert.deepEqual(calls, {
@@ -314,7 +314,7 @@ test("clearWatchers + ensureWatchers for same dir never spawns duplicate watchFo
       },
     },
     async () => {
-      const view = new RoscaeliferQueue();
+      const view = new BooastrumQueue();
       view.closed = false;
       view.watchers = new Map();
       view.watchCooldownUntil = new Map();
@@ -346,7 +346,7 @@ test("clearWatchers + ensureWatchers for same dir never spawns duplicate watchFo
           activePerDir.set(w.dir, (activePerDir.get(w.dir) || 0) + 1);
         }
       }
-      assert.equal(activePerDir.get("/repos/one/.roscaelifer"), 1);
+      assert.equal(activePerDir.get("/repos/one/.booastrum"), 1);
       assert.equal(activePerDir.get("/repos/one/.beads"), 1);
 
       view.close(cx);
@@ -363,7 +363,7 @@ test("non-existent directories skip watchFolder and stay on cooldown", async () 
       checking: () => false,
       exists: async (p) => {
         existsCalls += 1;
-        return p === "/repos/missing/.roscaelifer";
+        return p === "/repos/missing/.booastrum";
       },
       watchFolder: (dir) => {
         watchCalls += 1;
@@ -372,7 +372,7 @@ test("non-existent directories skip watchFolder and stay on cooldown", async () 
       },
     },
     async () => {
-      const view = new RoscaeliferQueue();
+      const view = new BooastrumQueue();
       view.closed = false;
       view.watchers = new Map();
       view.watchCooldownUntil = new Map();
@@ -419,7 +419,7 @@ test("reclaimed watch resolving [] exits loop and cools down instead of spinning
       },
     },
     async () => {
-      const view = new RoscaeliferQueue();
+      const view = new BooastrumQueue();
       view.closed = false;
       view.watchers = new Map();
       view.watchCooldownUntil = new Map();
@@ -465,8 +465,8 @@ test("close() during in-flight refreshWorkspace prevents post-close watchers and
     panelMode: "multi",
     pinnedProjects: ["p1", "p2"],
     projects: [
-      { id: "p1", name: "One", repo: "/repos/one", db: "/repos/one/.roscaelifer/roscaelifer.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
-      { id: "p2", name: "Two", repo: "/repos/two", db: "/repos/two/.roscaelifer/roscaelifer.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
+      { id: "p1", name: "One", repo: "/repos/one", db: "/repos/one/.booastrum/booastrum.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
+      { id: "p2", name: "Two", repo: "/repos/two", db: "/repos/two/.booastrum/booastrum.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
     ],
   };
 
@@ -492,7 +492,7 @@ test("close() during in-flight refreshWorkspace prevents post-close watchers and
       },
     },
     async () => {
-      const view = new RoscaeliferQueue();
+      const view = new BooastrumQueue();
       view.init({}, cx);
       await cx.flush();
 
@@ -519,10 +519,10 @@ test("refreshWorkspace bounds concurrent snapshot fetches to 2 and preserves per
     panelMode: "multi",
     pinnedProjects: ["p1", "p2", "p3", "p4"],
     projects: [
-      { id: "p1", name: "One", repo: "/repos/p1", db: "/repos/p1/.roscaelifer/roscaelifer.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
-      { id: "p2", name: "Two", repo: "/repos/p2", db: "/repos/p2/.roscaelifer/roscaelifer.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
-      { id: "p3", name: "Three", repo: "/repos/p3", db: "/repos/p3/.roscaelifer/roscaelifer.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
-      { id: "p4", name: "Four", repo: "/repos/p4", db: "/repos/p4/.roscaelifer/roscaelifer.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
+      { id: "p1", name: "One", repo: "/repos/p1", db: "/repos/p1/.booastrum/booastrum.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
+      { id: "p2", name: "Two", repo: "/repos/p2", db: "/repos/p2/.booastrum/booastrum.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
+      { id: "p3", name: "Three", repo: "/repos/p3", db: "/repos/p3/.booastrum/booastrum.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
+      { id: "p4", name: "Four", repo: "/repos/p4", db: "/repos/p4/.booastrum/booastrum.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
     ],
   };
 
@@ -550,7 +550,7 @@ test("refreshWorkspace bounds concurrent snapshot fetches to 2 and preserves per
       },
     },
     async () => {
-      const view = new RoscaeliferQueue();
+      const view = new BooastrumQueue();
       view.init({}, cx);
       // Wait for all 4 sequential-bounded batches to complete.
       for (let i = 0; i < 12; i += 1) {
@@ -580,7 +580,7 @@ test("pollTimer pauses while window is hidden and resumes when render() sees it 
     panelMode: "single",
     pinnedProjects: ["p1"],
     projects: [
-      { id: "p1", name: "One", repo: "/repos/vis", db: "/repos/vis/.roscaelifer/roscaelifer.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
+      { id: "p1", name: "One", repo: "/repos/vis", db: "/repos/vis/.booastrum/booastrum.db", bdDir: "", config: "", formulasDir: "", bin: "", env: "", machine: "" },
     ],
   };
 
@@ -602,7 +602,7 @@ test("pollTimer pauses while window is hidden and resumes when render() sees it 
       },
     },
     async () => {
-      const view = new RoscaeliferQueue();
+      const view = new BooastrumQueue();
       view.init({}, cx);
       await cx.flush();
       assert.equal(snapshotCalls, 1);

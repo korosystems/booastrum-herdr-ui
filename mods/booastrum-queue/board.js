@@ -18,7 +18,7 @@ import { settings, theme, notify } from "herdr";
 import { createColumnScrollLock } from "./scroll-lock.js";
 import { isDeferredItem } from "./store.js";
 
-const ROSCAELIFER_COLUMNS = [
+const BOOASTRUM_COLUMNS = [
   { key: "ready", label: "Ready", emptyText: "No ready beads" },
   { key: "queue", label: "Queue", emptyText: "No queued items" },
   { key: "running", label: "Running", emptyText: "No running tasks" },
@@ -247,10 +247,10 @@ function miniBtn(id, label, { bg, fg, border, icon = null, busy = false, disable
       onClick?.(e, cx);
     })
     .when(busy, (el) =>
-      el.child(svg("mods/roscaelifer-queue/icons/spinner.svg").size(10).flex_none().spin(900)),
+      el.child(svg("mods/booastrum-queue/icons/spinner.svg").size(10).flex_none().spin(900)),
     )
     .when(!busy && Boolean(icon), (el) =>
-      el.child(svg(`mods/roscaelifer-queue/icons/${icon}.svg`).size(10.5).flex_none().text_color(fg)),
+      el.child(svg(`mods/booastrum-queue/icons/${icon}.svg`).size(10.5).flex_none().text_color(fg)),
     )
     .child(label);
 }
@@ -473,7 +473,7 @@ export function renderProjectFilterPills(
 }
 
 export class BoardController {
-  constructor(cx, { mode = "roscaelifer" } = {}) {
+  constructor(cx, { mode = "booastrum" } = {}) {
     this.mode = mode;
     this.envFilter = "all";
     this.priorityFilters = new Set();
@@ -612,7 +612,7 @@ export class BoardController {
           // A virtual list's row renderer may not retain state, so the
           // spinner becomes a plain dot there.
           interactive
-            ? svg("mods/roscaelifer-queue/icons/spinner.svg")
+            ? svg("mods/booastrum-queue/icons/spinner.svg")
                 .size(11)
                 .flex_none()
                 .text_color(t.working || t.accent)
@@ -709,7 +709,7 @@ export class BoardController {
   }
 
   renderCardActions(item, { actions, onOpenDialog }, t) {
-    const roscaeliferBtns = [];
+    const booastrumBtns = [];
     const beadBtns = [];
     const beadArgs = (extra = {}) => ({
       env: item.env,
@@ -724,7 +724,7 @@ export class BoardController {
     const active = item.taskStatus === "active";
     const addSessionButtons = (prefix = "") => {
       if (!item.hcAddress) return;
-      roscaeliferBtns.push(
+      booastrumBtns.push(
         miniBtn(`act-open-${prefix}${item.id}`, "Open Session", {
           bg: t.raised,
           fg: t.foreground,
@@ -741,21 +741,21 @@ export class BoardController {
     };
     const addGateButtons = ({ withSession = true } = {}) => {
       if (item.actionReason === "waiting_approval" && item.taskId && item.waitingStep) {
-        roscaeliferBtns.push(miniBtn(`act-app-${item.id}`, "Approve", {
+        booastrumBtns.push(miniBtn(`act-app-${item.id}`, "Approve", {
           bg: t.solid, fg: t.solid_foreground,
           busy: actions.isBusy(`approve:${item.taskId}:${item.waitingStep.stepId}`),
           onClick: (_e, cx) => actions.approveGate(item.taskId, item.waitingStep.stepId, cx, item.projectCtx),
         }));
       }
       if ((item.actionReason === "failed" || item.actionReason === "cancelled") && item.taskId && item.waitingStep) {
-        roscaeliferBtns.push(miniBtn(`act-retry-${item.id}`, "Retry", {
+        booastrumBtns.push(miniBtn(`act-retry-${item.id}`, "Retry", {
           bg: t.solid, fg: t.solid_foreground,
           busy: actions.isBusy(`retry:${item.taskId}:${item.waitingStep.stepId}`),
           onClick: (_e, cx) => actions.retryTask(item.taskId, item.waitingStep.stepId, cx, item.projectCtx),
         }));
       }
       if (item.hasFailedLabel && item.beadId) {
-        roscaeliferBtns.push(miniBtn(`act-requeue-${item.id}`, "Re-queue", {
+        booastrumBtns.push(miniBtn(`act-requeue-${item.id}`, "Re-queue", {
           bg: t.raised, fg: t.foreground, border: t.border,
           busy: actions.isBusy(`enqueue:${item.beadId}`),
           onClick: (_e, cx) => actions.requeueBead(item.beadId, item.labels, cx, item.projectCtx),
@@ -768,7 +768,7 @@ export class BoardController {
       if (active) {
         addSessionButtons("bead-");
         if (item.taskId) {
-          roscaeliferBtns.push(miniBtn(`act-cancel-bead-${item.id}`, "Cancel", {
+          booastrumBtns.push(miniBtn(`act-cancel-bead-${item.id}`, "Cancel", {
             bg: t.raised, fg: t.ansi1 || t.blocked, border: t.border,
             busy: actions.isBusy(`cancel:${item.taskId}`),
             onClick: (_e, cx) => actions.cancelTask(item.taskId, cx, item.projectCtx),
@@ -776,7 +776,7 @@ export class BoardController {
         }
       } else if (!item.isOptedIn) {
         if (!item.isBlocked) {
-          roscaeliferBtns.push(miniBtn(`act-dispatch-${item.id}`, "Dispatch", {
+          booastrumBtns.push(miniBtn(`act-dispatch-${item.id}`, "Dispatch", {
             bg: t.solid, fg: t.solid_foreground,
             busy: actions.isBusy(`dispatch:${item.beadId}`),
             onClick: (_e, cx) => item.formula
@@ -784,7 +784,7 @@ export class BoardController {
               : onOpenDialog("enqueue", { item }),
           }));
         }
-        roscaeliferBtns.push(miniBtn(`act-queue-${item.id}`, "Queue", {
+        booastrumBtns.push(miniBtn(`act-queue-${item.id}`, "Queue", {
           bg: t.raised, fg: t.foreground, border: t.border,
           busy: actions.isBusy(`enqueue:${item.beadId}`),
           onClick: (_e, cx) => item.formula
@@ -793,13 +793,13 @@ export class BoardController {
         }));
       } else {
         if (!item.isBlocked) {
-          roscaeliferBtns.push(miniBtn(`act-dispatch-opt-${item.id}`, "Dispatch", {
+          booastrumBtns.push(miniBtn(`act-dispatch-opt-${item.id}`, "Dispatch", {
             bg: t.solid, fg: t.solid_foreground,
             busy: actions.isBusy(`dispatch:${item.beadId}`),
             onClick: (_e, cx) => actions.dispatchBead(item.beadId, beadArgs(), cx),
           }));
         }
-        roscaeliferBtns.push(
+        booastrumBtns.push(
           miniBtn(`act-options-${item.id}`, "Options", {
             bg: t.raised, fg: t.foreground, border: t.border,
             onClick: () => onOpenDialog("enqueue", { item }),
@@ -815,11 +815,11 @@ export class BoardController {
     } else if (item.column === "queue") {
       if (item.taskId && item.taskStatus === "active") {
         // An active task whose steps are all pending: queued for a concurrency slot.
-        if (item.beadId) roscaeliferBtns.push(miniBtn(`act-options-queue-${item.id}`, "Options", {
+        if (item.beadId) booastrumBtns.push(miniBtn(`act-options-queue-${item.id}`, "Options", {
           bg: t.raised, fg: t.foreground, border: t.border,
           onClick: () => onOpenDialog("enqueue", { item }),
         }));
-        roscaeliferBtns.push(miniBtn(`act-cancel-queue-${item.id}`, "Cancel", {
+        booastrumBtns.push(miniBtn(`act-cancel-queue-${item.id}`, "Cancel", {
           bg: t.raised, fg: t.ansi1 || t.blocked, border: t.border,
           busy: actions.isBusy(`cancel:${item.taskId}`),
           onClick: (_e, cx) => actions.cancelTask(item.taskId, cx, item.projectCtx),
@@ -827,7 +827,7 @@ export class BoardController {
       } else if (item.beadId) {
         // An opted-in bead that has no live task yet: ready to be dispatched.
         if (!item.isBlocked) {
-          roscaeliferBtns.push(miniBtn(`act-dispatch-queue-${item.id}`, "Dispatch", {
+          booastrumBtns.push(miniBtn(`act-dispatch-queue-${item.id}`, "Dispatch", {
             bg: t.solid, fg: t.solid_foreground,
             busy: actions.isBusy(`dispatch:${item.beadId}`),
             onClick: (_e, cx) => item.formula
@@ -835,12 +835,12 @@ export class BoardController {
               : onOpenDialog("enqueue", { item }),
           }));
         }
-        roscaeliferBtns.push(miniBtn(`act-options-queue-${item.id}`, "Options", {
+        booastrumBtns.push(miniBtn(`act-options-queue-${item.id}`, "Options", {
           bg: t.raised, fg: t.foreground, border: t.border,
           onClick: () => onOpenDialog("enqueue", { item }),
         }));
         if (item.isOptedIn) {
-          roscaeliferBtns.push(miniBtn(`act-dequeue-queue-${item.id}`, "Dequeue", {
+          booastrumBtns.push(miniBtn(`act-dequeue-queue-${item.id}`, "Dequeue", {
             bg: t.raised, fg: t.ansi1 || t.blocked, border: t.border,
             busy: actions.isBusy(`dequeue:${item.beadId}`),
             onClick: (_e, cx) => actions.dequeueBead(item.beadId, cx, item.projectCtx),
@@ -849,20 +849,20 @@ export class BoardController {
       }
     } else if (item.column === "ready") {
       if (item.beadId && !item.isOptedIn) {
-        roscaeliferBtns.push(miniBtn(`act-q-${item.id}`, "Enqueue", {
+        booastrumBtns.push(miniBtn(`act-q-${item.id}`, "Enqueue", {
           bg: t.solid, fg: t.solid_foreground,
           busy: actions.isBusy(`enqueue:${item.beadId}`),
           onClick: () => onOpenDialog("enqueue", { item }),
         }));
       } else if (item.beadId && item.isOptedIn) {
-        roscaeliferBtns.push(miniBtn(`act-edit-${item.id}`, "Options", {
+        booastrumBtns.push(miniBtn(`act-edit-${item.id}`, "Options", {
           bg: t.raised, fg: t.foreground, border: t.border,
           onClick: () => onOpenDialog("enqueue", { item }),
         }));
       }
       // An active task without a running step is waiting for a concurrency slot: allow cancelling it.
       if (item.taskId && item.taskStatus === "active") {
-        roscaeliferBtns.push(miniBtn(`act-cancel-ready-${item.id}`, "Cancel", {
+        booastrumBtns.push(miniBtn(`act-cancel-ready-${item.id}`, "Cancel", {
           bg: t.raised, fg: t.ansi1 || t.blocked, border: t.border,
           busy: actions.isBusy(`cancel:${item.taskId}`),
           onClick: (_e, cx) => actions.cancelTask(item.taskId, cx, item.projectCtx),
@@ -870,7 +870,7 @@ export class BoardController {
       }
     } else if (item.column === "running") {
       addSessionButtons();
-      if (item.taskId) roscaeliferBtns.push(miniBtn(`act-cancel-${item.id}`, "Cancel", {
+      if (item.taskId) booastrumBtns.push(miniBtn(`act-cancel-${item.id}`, "Cancel", {
         bg: t.raised, fg: t.ansi1 || t.blocked, border: t.border,
         busy: actions.isBusy(`cancel:${item.taskId}`),
         onClick: (_e, cx) => actions.cancelTask(item.taskId, cx, item.projectCtx),
@@ -878,7 +878,7 @@ export class BoardController {
     } else if (item.column === "action") {
       addGateButtons();
     } else if (item.column === "review") {
-      if (item.beadId) roscaeliferBtns.push(
+      if (item.beadId) booastrumBtns.push(
         miniBtn(`act-pass-${item.id}`, "Pass", {
           bg: t.solid, fg: t.solid_foreground,
           busy: actions.isBusy(`approve-review:${item.beadId}`),
@@ -890,7 +890,7 @@ export class BoardController {
         }),
       );
     } else if (item.column === "closed") {
-      if (item.pendingCleanup && item.taskId) roscaeliferBtns.push(miniBtn(`act-clean-${item.id}`, "Clean", {
+      if (item.pendingCleanup && item.taskId) booastrumBtns.push(miniBtn(`act-clean-${item.id}`, "Clean", {
         bg: t.raised, fg: t.blocked || t.ansi3, border: t.border,
         onClick: () => onOpenDialog("clean-preview", { item, target: { taskId: item.taskId } }),
       }));
@@ -903,7 +903,7 @@ export class BoardController {
         }));
       }
     }
-    if (!roscaeliferBtns.length && !beadBtns.length) return null;
+    if (!booastrumBtns.length && !beadBtns.length) return null;
     return h_flex()
       .mt(2)
       .pt(6)
@@ -913,8 +913,8 @@ export class BoardController {
       .justify_between()
       .gap(6)
       .flex_wrap()
-      .when(roscaeliferBtns.length > 0, (el) =>
-        el.child(h_flex().id(`card-acts-rsc-${item.id}`).gap(5).flex_wrap().children(roscaeliferBtns)),
+      .when(booastrumBtns.length > 0, (el) =>
+        el.child(h_flex().id(`card-acts-rsc-${item.id}`).gap(5).flex_wrap().children(booastrumBtns)),
       )
       .when(beadBtns.length > 0, (el) =>
         el.child(h_flex().id(`card-acts-bead-${item.id}`).gap(5).flex_wrap().children(beadBtns)),
@@ -1330,7 +1330,7 @@ export class BoardController {
               .border_color(this.searchFocused ? t.accent : t.input)
               .bg(t.background)
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .child(svg("mods/roscaelifer-queue/icons/search.svg").size(13).flex_none().text_color(t.dim))
+              .child(svg("mods/booastrum-queue/icons/search.svg").size(13).flex_none().text_color(t.dim))
               .child(
                 div()
                   .flex_1()
@@ -1350,7 +1350,7 @@ export class BoardController {
                       this.searchInput.set_value("");
                       cx.notify();
                     })
-                    .child(svg("mods/roscaelifer-queue/icons/close.svg").size(12)),
+                    .child(svg("mods/booastrum-queue/icons/close.svg").size(12)),
                 ),
               ),
           ),
@@ -1543,7 +1543,7 @@ export class BoardController {
   }
 
   getBoardColumns(showDeferred = true) {
-    return this.mode === "beads" ? BEADS_COLUMNS.filter((col) => showDeferred || col.key !== "backlog") : ROSCAELIFER_COLUMNS;
+    return this.mode === "beads" ? BEADS_COLUMNS.filter((col) => showDeferred || col.key !== "backlog") : BOOASTRUM_COLUMNS;
   }
 
   closedHeaderSummary(queue, { projectFilter = "all", showEphemeral = true } = {}) {

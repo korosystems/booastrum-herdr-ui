@@ -99,7 +99,7 @@ export class DialogController {
         this.busy = Boolean(busy);
       },
       onRefresh: () => {
-        setShared("roscaelifer.refresh", Date.now());
+        setShared("booastrum.refresh", Date.now());
       },
     });
 
@@ -214,11 +214,11 @@ export class DialogController {
       this.projectNameInput = InputState.new({ value: "", placeholder: "A name for this project" });
       this.repoInput = InputState.new({ value: "", placeholder: "/path/to/project (optional)" });
       this.machineInput = InputState.new({ value: "", placeholder: "remote machine (optional)" });
-      this.dbInput = InputState.new({ value: "", placeholder: ".roscaelifer/roscaelifer.db" });
+      this.dbInput = InputState.new({ value: "", placeholder: ".booastrum/booastrum.db" });
       this.bdDirInput = InputState.new({ value: "", placeholder: "/path/to/project/.beads" });
-      this.configInput = InputState.new({ value: "", placeholder: "roscaelifer.toml" });
+      this.configInput = InputState.new({ value: "", placeholder: "booastrum.toml" });
       this.formulasDirInput = InputState.new({ value: "", placeholder: "formulas" });
-      this.binInput = InputState.new({ value: "", placeholder: "roscaelifer (optional override)" });
+      this.binInput = InputState.new({ value: "", placeholder: "booastrum (optional override)" });
       this.envInput = InputState.new({ value: "", placeholder: "optional default environment" });
       this.focusedField = "name";
       for (const [name, st] of [
@@ -417,7 +417,7 @@ export class DialogController {
           this.error = `${failures.length}/${targets.length} projects failed · ${failures.join(" | ")}`;
           return;
         }
-        setShared("roscaelifer.refresh", Date.now());
+        setShared("booastrum.refresh", Date.now());
         this.close();
       } catch (err) {
         this.error = String(err?.message ?? err);
@@ -584,8 +584,8 @@ export class DialogController {
           this.panelMode = saved.panelMode;
           const savedCtx = { ...result.project, projectId: result.project.id, source: "project" };
           saveActiveProjectMirror(result.project);
-          setShared("roscaelifer.ctxOverride", { ...savedCtx, updatedAt: Date.now() });
-          setShared("roscaelifer.refresh", Date.now());
+          setShared("booastrum.ctxOverride", { ...savedCtx, updatedAt: Date.now() });
+          setShared("booastrum.refresh", Date.now());
           this.close();
         } catch (err) {
           this.error = String(err?.message ?? err);
@@ -608,7 +608,7 @@ export class DialogController {
           this.error = "Operation failed. Check notification details.";
           return;
         }
-        setShared("roscaelifer.refresh", Date.now());
+        setShared("booastrum.refresh", Date.now());
         this.close();
       } catch (err) {
         this.error = String(err?.message ?? err);
@@ -903,7 +903,7 @@ export class DialogController {
                 .child(div().size(16).rounded(4).border_1().border_color(this.wakeDeferred ? t.accent : t.input).bg(this.wakeDeferred ? t.accent : t.background).text_size(11).text_color(t.accent_foreground).child(this.wakeDeferred ? "✓" : ""))
                 .child(div().text_size(12).text_color(t.foreground).child("Wake deferred bead (set open & clear defer)")),
             )
-            .child(div().pl(24).text_size(11).text_color(t.dim).child("The bead becomes eligible for bd ready and the next roscaelifer intake.")),
+            .child(div().pl(24).text_size(11).text_color(t.dim).child("The bead becomes eligible for bd ready and the next booastrum intake.")),
         ),
       );
   }
@@ -1083,7 +1083,7 @@ export class DialogController {
               .text_color(t.accent_foreground)
               .child(this.enqueueNow ? "✓" : ""),
           )
-          .child(div().text_size(12.5).text_color(t.foreground).child("Enqueue immediately (add roscaelifer label)")),
+          .child(div().text_size(12.5).text_color(t.foreground).child("Enqueue immediately (add booastrum label)")),
       );
   }
 
@@ -1098,9 +1098,9 @@ export class DialogController {
     );
     const modeNote =
       this.hasBd === true
-        ? "Creates an ephemeral bead (roscaelifer, formula) and ensures the runner."
+        ? "Creates an ephemeral bead (booastrum, formula) and ensures the runner."
         : this.hasBd === false
-          ? "No .beads directory — creates a standalone roscaelifer WIP task and ensures the runner."
+          ? "No .beads directory — creates a standalone booastrum WIP task and ensures the runner."
           : "Detecting project .beads / standalone WIP mode…";
 
     return v_flex()
@@ -1484,9 +1484,9 @@ export class DialogController {
   updateProjectRoot(folder) {
     const previous = this.repoInput.value().trim();
     const derived = [
-      [this.dbInput, `${previous}/.roscaelifer/roscaelifer.db`, `${folder}/.roscaelifer/roscaelifer.db`],
+      [this.dbInput, `${previous}/.booastrum/booastrum.db`, `${folder}/.booastrum/booastrum.db`],
       [this.bdDirInput, `${previous}/.beads`, `${folder}/.beads`],
-      [this.configInput, `${previous}/roscaelifer.toml`, `${folder}/roscaelifer.toml`],
+      [this.configInput, `${previous}/booastrum.toml`, `${folder}/booastrum.toml`],
     ];
     const currentName = this.projectNameInput.value().trim();
     const nextName = String(folder).replace(/\/+$/, "").split("/").filter(Boolean).pop() || "";
@@ -1497,10 +1497,10 @@ export class DialogController {
       if (!input.value().trim() || input.value().trim() === oldDefault) input.set_value(nextDefault);
     }
     const formulasValue = this.formulasDirInput.value().trim();
-    const oldFormulas = [`${previous}/formulas`, `${previous}/.roscaelifer/formulas`];
+    const oldFormulas = [`${previous}/formulas`, `${previous}/.booastrum/formulas`];
     if (!formulasValue || oldFormulas.includes(formulasValue)) {
       this.formulasDirInput.set_value(
-        formulasValue === oldFormulas[1] ? `${folder}/.roscaelifer/formulas` : `${folder}/formulas`,
+        formulasValue === oldFormulas[1] ? `${folder}/.booastrum/formulas` : `${folder}/formulas`,
       );
     }
     this.projectFormTouched = true;
@@ -1550,8 +1550,8 @@ export class DialogController {
           : await detectCurrentWorkspaceProject({ focusedInfo: focused(), spaceList: spaces(), paneList: panes() });
         if (!detected) {
           this.error = currentRepo
-            ? `No roscaelifer project detected at ${currentRepo}.`
-            : "No roscaelifer project detected in the focused workspace.";
+            ? `No booastrum project detected at ${currentRepo}.`
+            : "No booastrum project detected in the focused workspace.";
           return;
         }
         this.applyDetectedProject(detected);
@@ -1579,8 +1579,8 @@ export class DialogController {
           : [];
         if (result.wasActive) {
           clearActiveProjectMirror();
-          setShared("roscaelifer.ctxOverride", { __autoDetect: true, ts: Date.now() });
-          setShared("roscaelifer.refresh", Date.now());
+          setShared("booastrum.ctxOverride", { __autoDetect: true, ts: Date.now() });
+          setShared("booastrum.refresh", Date.now());
         }
         const next = this.projectsConfig.projects[0] || null;
         this.setProjectForm(next, false);
@@ -1605,8 +1605,8 @@ export class DialogController {
         config.pinnedProjects = [];
         await saveGlobalProjectsConfig(config);
         clearActiveProjectMirror();
-        setShared("roscaelifer.ctxOverride", { __autoDetect: true, ts: Date.now() });
-        setShared("roscaelifer.refresh", Date.now());
+        setShared("booastrum.ctxOverride", { __autoDetect: true, ts: Date.now() });
+        setShared("booastrum.refresh", Date.now());
         this.close();
       } catch (err) {
         this.error = String(err?.message ?? err);
@@ -1667,7 +1667,7 @@ export class DialogController {
     };
     return v_flex()
       .gap(10)
-      .child(div().text_size(12).text_color(t.dim).child("Manage saved projects (~/.config/roscaelifer/projects.json) or switch the active project."))
+      .child(div().text_size(12).text_color(t.dim).child("Manage saved projects (~/.config/booastrum/projects.json) or switch the active project."))
       .child(
         v_flex()
           .gap(5)
@@ -1688,7 +1688,7 @@ export class DialogController {
               .text_color(t.dim)
               .child(
                 this.panelMode === PANEL_MODE_MULTI
-                  ? "Check the projects to include. The board opens on All Projects and mixes their Beads / Roscaelifer columns."
+                  ? "Check the projects to include. The board opens on All Projects and mixes their Beads / Booastrum columns."
                   : "Single project mode uses the active project only.",
               ),
           ),
@@ -1750,11 +1750,11 @@ export class DialogController {
       .child(fieldRow("name", "Project Name", this.projectNameInput))
       .child(fieldRow("repo", "Project Root (optional)", this.repoInput, true))
       .child(fieldRow("machine", "Machine (blank = local)", this.machineInput))
-      .child(fieldRow("db", "Roscaelifer DB Path (--db)", this.dbInput))
+      .child(fieldRow("db", "Booastrum DB Path (--db)", this.dbInput))
       .child(fieldRow("bdDir", "Beads Directory (.beads)", this.bdDirInput, true))
-      .child(fieldRow("config", "Herdr Env Config (roscaelifer.toml)", this.configInput))
+      .child(fieldRow("config", "Herdr Env Config (booastrum.toml)", this.configInput))
       .child(fieldRow("formulasDir", "Formulas Directory", this.formulasDirInput, true))
-      .child(fieldRow("bin", "roscaelifer Binary", this.binInput))
+      .child(fieldRow("bin", "booastrum Binary", this.binInput))
       .child(fieldRow("env", "Default Env (optional)", this.envInput));
   }
 
@@ -1822,7 +1822,7 @@ export class DialogController {
       (this.dialogType !== "clean-preview" || (!this.loadingPreview && Boolean((this.preview?.actions?.length || 0) > 0)));
 
     return v_flex()
-      .id(`roscaelifer-dialog-${this.dialogType}`)
+      .id(`booastrum-dialog-${this.dialogType}`)
       .track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape") {

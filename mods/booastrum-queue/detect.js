@@ -1,5 +1,5 @@
 /**
- * Pure detection helpers for roscaelifer projects and live runners.
+ * Pure detection helpers for booastrum projects and live runners.
  * No Node built-ins and no herdr imports: this module is directly importable
  * from `node --test` as well as from the gpui-shell mod runtime.
  */
@@ -120,7 +120,7 @@ function stripTomlComment(line) {
 }
 
 /**
- * Parse only the `[bd]` section of a roscaelifer.toml.
+ * Parse only the `[bd]` section of a booastrum.toml.
  * @param {*} tomlText
  * @returns {TomlBdSection}
  */
@@ -150,7 +150,7 @@ export function parseTomlBdSection(tomlText) {
 }
 
 /**
- * Parse the top-level `db` key of a roscaelifer.toml. Only the lines before the
+ * Parse the top-level `db` key of a booastrum.toml. Only the lines before the
  * first [section] are considered, so a `db` key inside [bd] or [env.*] is
  * ignored. Single and double quotes plus `#` comments are supported.
  * @param {*} tomlText
@@ -292,12 +292,12 @@ function normalizeProcessPath(value, userHome) {
 }
 
 /**
- * Parse running `roscaelifer run` processes from `ps -eo pid=,args=`.
+ * Parse running `booastrum run` processes from `ps -eo pid=,args=`.
  * @param {*} psStdout
  * @param {*} userHome
  * @returns {RunningRunner[]}
  */
-export function parseRunningRoscaeliferProcesses(psStdout, userHome) {
+export function parseRunningBooastrumProcesses(psStdout, userHome) {
   const out = [];
   const lines = asText(psStdout).split(/\r?\n/);
   for (const line of lines) {
@@ -307,7 +307,7 @@ export function parseRunningRoscaeliferProcesses(psStdout, userHome) {
     const pid = Number(parts[0]);
     if (!Number.isInteger(pid) || pid <= 0) continue;
     const exe = parts[1].split("/").pop() || "";
-    if (exe !== "roscaelifer") continue;
+    if (exe !== "booastrum") continue;
 
     let runIndex = -1;
     let expectValue = false;
@@ -398,7 +398,7 @@ function dbRank(db) {
 }
 
 /**
- * Recognize a temporary `roscaelifer wip` runner that must not be treated as
+ * Recognize a temporary `booastrum wip` runner that must not be treated as
  * the project's configured runner.
  * @param {RunningRunner | null | undefined} proc
  * @param {{ repo?: string, userHome?: string }} [options]
@@ -410,14 +410,14 @@ export function isWipRunner(proc, { repo, userHome } = {}) {
   const dbName = db ? db.split("/").pop() || "" : "";
   if (/^(wip-|.*-wip(\b|-|\.))/i.test(dbName)) return true;
   const home = cleanPath(userHome);
-  const globalFormulas = home ? `${home}/.roscaelifer/formulas` : "";
+  const globalFormulas = home ? `${home}/.booastrum/formulas` : "";
   const repoPath = cleanPath(repo);
   return Boolean(
     home &&
       globalFormulas &&
       samePath(proc.formulasDir, globalFormulas) &&
       repoPath &&
-      repoPath !== `${home}/.roscaelifer`
+      repoPath !== `${home}/.booastrum`
   );
 }
 
@@ -485,12 +485,12 @@ export function selectDetectedPaths(flags) {
   const userHome = f.userHome || "";
   const activeRunner = f.activeRunner || null;
   const tomlBd = f.tomlBd || { dir: "", formulasDir: "" };
-  const defaultDb = repo && (f.hasDb || f.hasRosc) ? `${repo}/.roscaelifer/roscaelifer.db` : "";
+  const defaultDb = repo && (f.hasDb || f.hasRosc) ? `${repo}/.booastrum/booastrum.db` : "";
   const defaultFormulas = repo
     ? f.hasFormulas
       ? `${repo}/formulas`
       : f.hasRoscFormulas
-        ? `${repo}/.roscaelifer/formulas`
+        ? `${repo}/.booastrum/formulas`
         : ""
     : "";
   return {
@@ -500,7 +500,7 @@ export function selectDetectedPaths(flags) {
       cleanPath(f.stateDb) ||
       defaultDb,
     bdDir: activeRunner?.bdDir || (f.hasBeads && repo ? `${repo}/.beads` : "") || resolveRepoRelativePath(tomlBd.dir, repo, userHome),
-    config: activeRunner?.config || (f.hasToml && repo ? `${repo}/roscaelifer.toml` : ""),
+    config: activeRunner?.config || (f.hasToml && repo ? `${repo}/booastrum.toml` : ""),
     formulasDir:
       activeRunner?.formulasDir ||
       resolveRepoRelativePath(tomlBd.formulasDir, repo, userHome) ||

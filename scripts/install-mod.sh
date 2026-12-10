@@ -3,27 +3,27 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 UI_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-MOD_SRC="${UI_ROOT}/mods/roscaelifer-queue"
-LAYOUT_SRC="${UI_ROOT}/layouts/roscaelifer.json"
+MOD_SRC="${UI_ROOT}/mods/booastrum-queue"
+LAYOUT_SRC="${UI_ROOT}/layouts/booastrum.json"
 HERDR_HOME="${HERDR_APP_HOME:-${HOME}/.config/herdr-app}"
-MOD_DST="${HERDR_HOME}/mods/roscaelifer-queue"
-LAYOUT_DST="${HERDR_HOME}/layouts/roscaelifer.json"
+MOD_DST="${HERDR_HOME}/mods/booastrum-queue"
+LAYOUT_DST="${HERDR_HOME}/layouts/booastrum.json"
 
 usage() {
   cat <<EOF
 Usage: $(basename "$0") [options]
 
-Install the roscaelifer-queue mod into \$HERDR_APP_HOME (default:
+Install the booastrum-queue mod into \$HERDR_APP_HOME (default:
 ~/.config/herdr-app). The default mode copies the mod so the installed copy is
 a stable, self-contained snapshot; use --symlink for local development.
 
 Options:
   --copy           Copy the mod and layout (default)
   --symlink        Symlink the mod and layout from this checkout (dev mode)
-  --with-layout    Also install layouts/roscaelifer.json
+  --with-layout    Also install layouts/booastrum.json
   --uninstall      Remove the installed mod (and layout when --with-layout)
   --force          Replace targets that do not look like previous installs
-                   and overwrite a locally modified roscaelifer.json layout
+                   and overwrite a locally modified booastrum.json layout
   -h, --help       Show this help
 
 Environment:

@@ -62,8 +62,8 @@ registerHooks({
   },
 });
 
-const store = await import("../mods/roscaelifer-queue/store.js");
-const depsMod = await import("../mods/roscaelifer-queue/deps.js");
+const store = await import("../mods/booastrum-queue/store.js");
+const depsMod = await import("../mods/booastrum-queue/deps.js");
 
 test("normalizeQueue sets epicId/epicTitle and hydrates epic entries in itemsById", () => {
   const queue = store.normalizeQueue({
