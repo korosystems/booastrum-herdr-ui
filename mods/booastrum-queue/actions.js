@@ -1,6 +1,7 @@
 import * as fs from "fs/promises";
 import { agents, exec, home, notify, panes, run, spaces, terminals } from "herdr";
-import { execBooastrum, hasLiveBeadsDir, resolveBinary } from "./store.js";
+import { detectCapabilities, execBooastrum, hasLiveBeadsDir, resolveBinary } from "./store.js";
+import { executeWorkbenchAction, resolveWorkbenchFlags } from "./workbench.js";
 
 const BUILTIN_WORKER_FORMULAS = {
   "worker-inplace": `name = "worker-inplace"
@@ -436,6 +437,25 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
     return runWithCx(null);
   }
 
+  async function shouldUseSharedActions(ctx, opts = {}) {
+    const flags = resolveWorkbenchFlags(ctx, opts?.env);
+    if (!flags.actionsEnabled) return false;
+    const runner = getRunner?.() || (await resolveBinary(ctx));
+    const caps = await detectCapabilities(ctx, runner, opts);
+    return Boolean(caps?.workbenchV1 && caps?.writesEnabled !== false);
+  }
+
+  async function runSharedAction(req, { ctx: ctxOverride = null, timeout = 45000 } = {}) {
+    const ctx = ctxOverride || getCtx?.();
+    if (!ctx) throw new Error("No project context selected");
+    const runner = getRunner?.() || (await resolveBinary(ctx));
+    return executeWorkbenchAction(
+      (args, execOpts) => execBooastrum(ctx, runner, args, execOpts),
+      ctx,
+      { ...req, timeout },
+    );
+  }
+
   return {
     isBusy,
 
@@ -494,6 +514,9 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         `approve:${taskId}:${stepId}`,
         `Approve ${taskId}`,
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            return runSharedAction({ action: "gate_approve", id: taskId, stepId }, { ctx });
+          }
           const args = ["approve"];
           if (ctx?.db) args.push("--db", ctx.db);
           if (ctx?.config) args.push("--config", ctx.config);
@@ -506,12 +529,30 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
       );
     },
 
+    rejectGate(taskId, stepId, reason = "", cx = null, ctxOverride = null) {
+      const ctx = ctxOverride || getCtx?.();
+      return enqueueSerialized(
+        `reject-gate:${taskId}:${stepId}`,
+        `Reject Gate ${taskId}`,
+        async () => {
+          if (!(await shouldUseSharedActions(ctx))) {
+            throw new Error("Gate rejection requires shared workbench actions");
+          }
+          return runSharedAction({ action: "gate_reject", id: taskId, stepId, reason }, { ctx });
+        },
+        { successBody: `Rejected gate step ${stepId}`, cx },
+      );
+    },
+
     retryTask(taskId, stepId, cx = null, ctxOverride = null) {
       const ctx = ctxOverride || getCtx?.();
       return enqueueSerialized(
         `retry:${taskId}:${stepId}`,
         `Retry ${taskId}`,
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            return runSharedAction({ action: "retry", id: taskId, stepId }, { ctx });
+          }
           const args = ["retry"];
           if (ctx?.db) args.push("--db", ctx.db);
           if (ctx?.config) args.push("--config", ctx.config);
@@ -530,6 +571,9 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         `cancel:${taskId}`,
         `Cancel ${taskId}`,
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            return runSharedAction({ action: "cancel", id: taskId }, { ctx });
+          }
           const args = ["cancel"];
           if (ctx?.db) args.push("--db", ctx.db);
           if (ctx?.config) args.push("--config", ctx.config);
@@ -542,6 +586,10 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
 
     async cleanPreview({ taskId, stepId, ctx: ctxOverride } = {}) {
       const ctx = ctxOverride || getCtx?.();
+      if (await shouldUseSharedActions(ctx)) {
+        const res = await runSharedAction({ action: "clean_preview", id: taskId || "", stepId: stepId || "" }, { ctx, timeout: 30000 });
+        return res?.clean_preview || res;
+      }
       const args = ["clean", "--dry-run", "--json"];
       if (ctx?.db) args.push("--db", ctx.db);
       if (ctx?.config) args.push("--config", ctx.config);
@@ -559,13 +607,20 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
       }
     },
 
-    executeClean({ taskId, stepId, cx: optCx, ctx: ctxOverride } = {}, cx = null) {
+    executeClean({ taskId, stepId, previewToken, cx: optCx, ctx: ctxOverride } = {}, cx = null) {
       const ctx = ctxOverride || getCtx?.();
       const key = taskId ? `clean:${taskId}` : "clean:all";
       return enqueueSerialized(
         key,
         "Clean Resources",
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            const res = await runSharedAction(
+              { action: "clean_execute", id: taskId || "", stepId: stepId || "", previewToken },
+              { ctx, timeout: 60000 },
+            );
+            return res?.clean_execute || res;
+          }
           const args = ["clean"];
           if (ctx?.db) args.push("--db", ctx.db);
           if (ctx?.config) args.push("--config", ctx.config);
@@ -591,6 +646,9 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         `enqueue:${beadId}`,
         `Enqueue ${beadId}`,
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            return runSharedAction({ action: "enqueue", id: beadId, formula, env }, { ctx });
+          }
           await runBdExec(beadUpdateArgs(beadId, { formula, env, currentLabels, bdStatus, wakeDeferred }), { ctx });
           const runnerResult = await ensureRunner(ctx, { allowTickFallback: false });
           return { runner: runnerResult };
@@ -612,6 +670,9 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         `dispatch:${beadId}`,
         `Dispatch ${beadId}`,
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            return runSharedAction({ action: "dispatch", id: beadId, formula, env }, { ctx });
+          }
           await runBdExec(beadUpdateArgs(beadId, { formula, env, currentLabels, bdStatus, wakeDeferred }), { ctx });
           const runnerResult = await ensureRunner(ctx, { env, maxRunning, allowTickFallback: true });
           return { runner: runnerResult };
@@ -637,7 +698,7 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
       return this.enqueueBead(beadId, { currentLabels, ctx: ctxOverride }, cx);
     },
 
-    createBead({ title, description, priority = 2, issueType = "task", formula, env, blocks, enqueue = false, cx: optCx, ctx: ctxOverride } = {}, cx = null) {
+    createBead({ title, description, priority = 2, issueType = "task", formula, env, blocks, enqueue = false, idempotencyKey = "", cx: optCx, ctx: ctxOverride } = {}, cx = null) {
       if (!title || !String(title).trim()) {
         return Promise.reject(new Error("Title is required"));
       }
@@ -646,6 +707,21 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         "create-bead",
         "Create Bead",
         async () => {
+          if (!blocks && (await shouldUseSharedActions(ctx))) {
+            const res = await runSharedAction(
+              {
+                action: "create",
+                title: String(title).trim(),
+                body: description ? String(description).trim() : "",
+                formula: formula || "",
+                env: env || "",
+                ephemeral: false,
+                idempotencyKey,
+              },
+              { ctx },
+            );
+            return { id: res?.item?.id || res?.id || null, result: res };
+          }
           if (!(await hasLiveBeadsDir(ctx))) {
             throw new Error("No .beads directory in this project. Use New WIP Card for standalone tasks, or initialize .beads first.");
           }
@@ -732,6 +808,20 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         "create-wip",
         "New WIP Card",
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            const res = await runSharedAction(
+              {
+                action: "create",
+                title: trimmedTitle,
+                body: trimmedDesc,
+                formula: formulaName,
+                env: envVal,
+                ephemeral: true,
+              },
+              { ctx },
+            );
+            return { id: res?.item?.id || res?.id || null, mode: "workbench", result: res };
+          }
           const bdActive = await hasLiveBeadsDir(ctx);
           if (bdActive) {
             const labels = ["booastrum", `formula:${formulaName}`];
@@ -845,7 +935,12 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
       return enqueueSerialized(
         `approve-review:${beadId}`,
         `Approve Review ${beadId}`,
-        async () => runBdExec(["update", beadId, "--remove-label", "booastrum-review"], { ctx }),
+        async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            return runSharedAction({ action: "review_accept", id: beadId }, { ctx });
+          }
+          return runBdExec(["update", beadId, "--remove-label", "booastrum-review"], { ctx });
+        },
         { successBody: `Approved ${beadId}`, cx },
       );
     },
@@ -872,6 +967,9 @@ export function createActions({ getCtx, getRunner, onBusyChange, onRefresh } = {
         `reject:${beadId}`,
         `Reject Review ${beadId}`,
         async () => {
+          if (await shouldUseSharedActions(ctx)) {
+            return runSharedAction({ action: "review_reopen", id: beadId, reason: text }, { ctx });
+          }
           await runBdExec(["update", beadId, "--append-notes", text], { ctx });
           return runBdExec(["reopen", beadId], { ctx });
         },

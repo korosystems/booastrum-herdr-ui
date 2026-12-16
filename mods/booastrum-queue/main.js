@@ -22,6 +22,7 @@ import {
   resolveBinary,
   fetchSnapshot,
   fetchTaskDetail,
+  fetchWorkbenchOrSnapshot,
   fetchBeadDetail,
   DEFAULT_CLOSED_LIMIT,
   DEFAULT_TERMINAL_TASKS_LIMIT,
@@ -842,54 +843,70 @@ export default class BooastrumQueue extends View {
 
         const runner = await this.ensureRunner();
         if (this.closed || seq !== this.refreshSeq) return;
-        const snap = await fetchSnapshot(this.ctx, runner, {
+        const fetched = await fetchWorkbenchOrSnapshot(this.ctx, runner, {
           includeEphemeral: this.showEphemeral,
           closedLimit: this.loadAllClosed ? "all" : DEFAULT_CLOSED_LIMIT,
           terminalTasksLimit: this.loadAllClosed ? 0 : DEFAULT_TERMINAL_TASKS_LIMIT,
+          filter: {
+            projectId: this.ctx?.projectId || this.ctx?.project || "",
+            includeEphemeral: this.showEphemeral,
+          },
           onRunnerResolved: (freshRunner) => {
             if (!this.closed && seq === this.refreshSeq) this.runner = freshRunner;
           },
         });
         if (this.closed || seq !== this.refreshSeq) return;
-        this.snapshot = snap;
-        this._normSnapshot = snap;
-        this._normBase = normalizeSnapshotBase(snap);
-        this._normLiveFp = null;
-        this._normQueue = null;
-        this.error = null;
-        saveCachedSnapshot(this.ctx, snap);
-        this.ensureWatchers(cx);
+        if (fetched.kind === "workbench") {
+          this.snapshot = null;
+          this._normSnapshot = null;
+          this._normBase = null;
+          this._normLiveFp = null;
+          this._normQueue = null;
+          this.error = null;
+          this.queue = fetched.queue;
+          this.ensureWatchers(cx);
+        } else {
+          const snap = fetched.snapshot;
+          this.snapshot = snap;
+          this._normSnapshot = snap;
+          this._normBase = normalizeSnapshotBase(snap);
+          this._normLiveFp = null;
+          this._normQueue = null;
+          this.error = null;
+          saveCachedSnapshot(this.ctx, snap);
+          this.ensureWatchers(cx);
 
-        if (snap?.runner?.active === true) {
-          if (this.runnerMismatch) {
-            this.runnerMismatch = null;
-            cx.notify();
-          }
-        } else if (this.ctx && !checking() && !this.mismatchProbing) {
-          // Runner probing runs off the critical path so it cannot delay the first
-          // paint or the Refresh button.
-          const probeCtx = this.ctx;
-          this.mismatchProbing = true;
-          cx.spawn(async (mismatchCx) => {
-            try {
-              const mismatch = await detectActiveRunnerMismatch(probeCtx);
-              if (this.closed || seq !== this.refreshSeq || contextKey(probeCtx) !== contextKey(this.ctx)) return;
-              if (this.snapshot?.runner?.active === true) return;
-              const nextKey = mismatch ? JSON.stringify(mismatch) : "";
-              const currentKey = this.runnerMismatch ? JSON.stringify(this.runnerMismatch) : "";
-              if (nextKey !== currentKey) {
-                this.runnerMismatch = mismatch;
-                mismatchCx.notify();
-              }
-            } catch {
-              // Best-effort probe: a ps failure must not affect the queue.
-            } finally {
-              this.mismatchProbing = false;
+          if (snap?.runner?.active === true) {
+            if (this.runnerMismatch) {
+              this.runnerMismatch = null;
+              cx.notify();
             }
-          });
-        }
+          } else if (this.ctx && !checking() && !this.mismatchProbing) {
+            // Runner probing runs off the critical path so it cannot delay the first
+            // paint or the Refresh button.
+            const probeCtx = this.ctx;
+            this.mismatchProbing = true;
+            cx.spawn(async (mismatchCx) => {
+              try {
+                const mismatch = await detectActiveRunnerMismatch(probeCtx);
+                if (this.closed || seq !== this.refreshSeq || contextKey(probeCtx) !== contextKey(this.ctx)) return;
+                if (this.snapshot?.runner?.active === true) return;
+                const nextKey = mismatch ? JSON.stringify(mismatch) : "";
+                const currentKey = this.runnerMismatch ? JSON.stringify(this.runnerMismatch) : "";
+                if (nextKey !== currentKey) {
+                  this.runnerMismatch = mismatch;
+                  mismatchCx.notify();
+                }
+              } catch {
+                // Best-effort probe: a ps failure must not affect the queue.
+              } finally {
+                this.mismatchProbing = false;
+              }
+            });
+          }
 
-        this.queue = this.getNormalizedQueue(snap);
+          this.queue = this.getNormalizedQueue(snap);
+        }
 
         const selected = this.selectedId ? this.queue.itemsById.get(this.selectedId) : null;
         if (selected && (selected.taskId || selected.beadId)) {

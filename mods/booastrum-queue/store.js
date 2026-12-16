@@ -8,6 +8,14 @@ import {
   selectDetectedPaths,
   stateDbCandidates,
 } from "./detect.js";
+import {
+  fetchWorkbenchBoard,
+  fetchWorkbenchDetail,
+  fetchWorkbenchGraph,
+  normalizeWorkbenchBoardToQueue,
+  probeWorkbenchCapabilities,
+  resolveWorkbenchFlags,
+} from "./workbench.js";
 
 const HISTORY_KEY = "booastrum.repoHistory.v1";
 const ACTIVE_REPO_KEY = "booastrum.activeRepo.v1";
@@ -1566,6 +1574,62 @@ export function appendDbAndConfigFlags(args, ctx, { includeConfig = true, includ
   }
   return out;
 }
+
+export async function detectCapabilities(ctx, runner = null, opts = {}) {
+  const flags = resolveWorkbenchFlags(ctx, opts?.env);
+  if (!flags.workbenchEnabled) {
+    return { workbenchV1: false, writesEnabled: false, readonlyDb: false, supportedActions: [], hostCapabilities: {} };
+  }
+  const resolved = runner || (await resolveBinary(ctx));
+  if (!opts?.force && resolved?._capabilities) {
+    return resolved._capabilities;
+  }
+  const caps = await probeWorkbenchCapabilities(
+    (args, execOpts) => execBooastrum(ctx, resolved, args, execOpts),
+    ctx,
+    opts,
+  );
+  if (resolved && typeof resolved === "object") {
+    resolved._capabilities = caps;
+  }
+  return caps;
+}
+
+export async function fetchWorkbenchOrSnapshot(ctx, runner = null, opts = {}) {
+  const flags = resolveWorkbenchFlags(ctx, opts?.env);
+  const resolved = runner || (await resolveBinary(ctx));
+  if (flags.queryEnabled) {
+    const caps = await detectCapabilities(ctx, resolved, opts);
+    if (caps.workbenchV1) {
+      try {
+        const board = await fetchWorkbenchBoard(
+          (args, execOpts) => execBooastrum(ctx, resolved, args, execOpts),
+          ctx,
+          opts?.filter || {},
+        );
+        return {
+          kind: "workbench",
+          capabilities: caps,
+          board,
+          queue: normalizeWorkbenchBoardToQueue(board),
+        };
+      } catch {
+        // Fall back to legacy snapshot when workbench query fails or registry is absent.
+      }
+    }
+  }
+  const snapshot = await fetchSnapshot(ctx, resolved, opts);
+  return { kind: "snapshot", snapshot };
+}
+
+export {
+  fetchWorkbenchBoard,
+  fetchWorkbenchDetail,
+  fetchWorkbenchGraph,
+  normalizeWorkbenchBoardToQueue,
+  probeWorkbenchCapabilities,
+  resolveWorkbenchFlags,
+};
 
 export async function fetchSnapshot(ctx, runner, opts = {}) {
   const resolved = runner || (await resolveBinary(ctx));
