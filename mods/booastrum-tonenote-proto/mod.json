@@ -1,0 +1,19 @@
+{
+  "place": "none",
+  "title": "Booastrum ToneNote (GPUI Prototype)",
+  "focusable": true,
+  "palette": [
+    {
+      "title": "Open Booastrum ToneNote GPUI Prototype (Tab)",
+      "command": "tab.new",
+      "args": { "name": "ToneNote GPUI", "mod": "booastrum-tonenote-proto", "props": {} },
+      "words": "booastrum tonenote gpui prototype kanban"
+    },
+    {
+      "title": "Open Booastrum ToneNote GPUI Prototype (Window)",
+      "command": "mod.open",
+      "args": { "name": "booastrum-tonenote-proto" },
+      "words": "booastrum tonenote gpui prototype overlay"
+    }
+  ]
+}
