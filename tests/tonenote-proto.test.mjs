@@ -136,8 +136,8 @@ test("data_model: showcase covers all 6 Booastrum lanes and filters accurately",
     );
   }
 
-  const byProj = filterBoardItems(SHOWCASE_ITEMS, { projectFilter: "minervault" });
-  assert.ok(byProj.length >= 2 && byProj.every((i) => i.projectId === "minervault"));
+  const byProj = filterBoardItems(SHOWCASE_ITEMS, { projectFilter: "knotdesk" });
+  assert.ok(byProj.length >= 2 && byProj.every((i) => i.projectId === "knotdesk"));
 
   const byEnv = filterBoardItems(SHOWCASE_ITEMS, { envFilter: "chenziyi" });
   assert.ok(byEnv.length >= 2 && byEnv.every((i) => i.env === "chenziyi"));
@@ -198,7 +198,7 @@ test("data_model: formatCardDisplayId preserves tail & taskId with leading ellip
   assert.equal(truncated.length, 11);
   assert.ok(truncated.endsWith("· #91"), `expected tail with taskId, got ${truncated}`);
 
-  const longId = formatCardDisplayId("minervault-intake-421", 88, 11);
+  const longId = formatCardDisplayId("knotdesk-intake-421", 88, 11);
   assert.ok(longId.startsWith("…"));
   assert.equal(longId.length, 11);
   assert.ok(longId.endsWith("#88"));
