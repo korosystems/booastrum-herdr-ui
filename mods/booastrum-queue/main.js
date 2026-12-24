@@ -1,5 +1,6 @@
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Button, Tabs, Tab } from "gpui-base";
+import { v_flex, h_flex, Button } from "gpui-base";
+import * as herdrApi from "herdr";
 import {
   agents,
   terminals,
@@ -20,6 +21,7 @@ import {
 import {
   resolveContext,
   resolveBinary,
+  normalizeProject,
   fetchSnapshot,
   fetchTaskDetail,
   fetchWorkbenchOrSnapshot,
@@ -53,16 +55,31 @@ import {
 } from "./store.js";
 import { createActions } from "./actions.js";
 import { BoardController } from "./board.js";
-import { InspectorController } from "./inspector.js";
+import { InspectorController, computeFloatingDrawerWidth } from "./inspector.js";
 import { DepsController, getEpicStats, isEpicDone } from "./deps.js";
 import { DialogHandler } from "./dialogs.js";
+import { BrandController, renderBrandLockup } from "./brand.js";
+import { GlassTabsController, renderGlassTabs } from "./glass_tabs.js";
+import {
+  DENSITY_TOKENS,
+  resolveToneNotePalette,
+  resolveFontStack,
+  readSavedThemePref,
+  saveThemePref,
+  readSavedDensityPref,
+  saveDensityPref,
+} from "./tonenote_tokens.js";
 
 const TABS = [
-  { id: "beads", label: "Beads" },
-  { id: "queue", label: "Booastrum" },
-  { id: "deps", label: "Epics & Deps" },
-  { id: "mirror", label: "Mirror & Events" },
+  { id: "beads", value: "beads", label: "Beads", shortcut: "1", estimatedWidth: 92 },
+  { id: "queue", value: "queue", label: "Booastrum", shortcut: "2", estimatedWidth: 120 },
+  { id: "deps", value: "deps", label: "Epics & Deps", shortcut: "3", estimatedWidth: 132 },
+  { id: "mirror", value: "mirror", label: "Mirror & Events", shortcut: "4", estimatedWidth: 148 },
 ];
+
+const THEME_CYCLE = ["auto", "light", "dark"];
+const DENSITY_CYCLE = ["compact", "default", "spacious"];
+const TN_ICONS = "mods/booastrum-queue/assets/icons";
 
 const FALLBACK_POLL_MS = 10000;
 const LOCAL_WATCH_POLL_MS = 30000;
@@ -120,7 +137,26 @@ function validTab(value) {
   return TABS.some((tab) => tab.id === value) ? value : "queue";
 }
 
-function guessInitialContext(rawProps, sharedOverride) {
+export const TOPBAR_WIDE_MIN_WIDTH = 1280;
+export const TOPBAR_COMPACT_MIN_WIDTH = 640;
+
+export function resolveTopBarMode(paneWidth) {
+  const w = Number(paneWidth);
+  if (!Number.isFinite(w) || w <= 0 || w >= TOPBAR_WIDE_MIN_WIDTH) return "wide";
+  if (w >= TOPBAR_COMPACT_MIN_WIDTH) return "compact";
+  return "narrow";
+}
+
+export function guessInitialContext(rawProps, sharedOverride) {
+  if (Array.isArray(rawProps?.projects) && rawProps.projects.length > 0) {
+    const isolated = normalizeProject(rawProps.projects[0], 0);
+    if (!isolated) return null;
+    return buildContextFromProps(rawProps, {
+      ...isolated,
+      projectId: isolated.id,
+      source: "props",
+    });
+  }
   const fromOverride = buildContextFromProps(rawProps, sharedOverride);
   if (fromOverride) return fromOverride;
   const fromProps = buildContextFromProps(rawProps, null);
@@ -190,36 +226,37 @@ function shortenHomePath(value) {
   return userHome && path.startsWith(`${userHome}/`) ? `~${path.slice(userHome.length)}` : path;
 }
 
-function topButton(id, label, iconPath, { bg, fg, border, busy = false, badge = null, onClick }) {
+function topButton(id, label, iconPath, { bg, fg, iconColor = null, border, hoverBg = null, busy = false, badge = null, tooltip = null, px = 10, onClick }) {
   return Button.new(id)
     .h(28)
-    .px(10)
-    .rounded(6)
+    .px(px)
+    .rounded(8)
     .flex()
     .items_center()
-    .gap(6)
+    .gap(4)
     .bg(bg)
     .text_color(fg)
     .text_size(12)
     .font_medium()
     .when(Boolean(border), (el) => el.border_1().border_color(border))
+    .when(Boolean(tooltip), (el) => el.tooltip(tooltip))
     .cursor_pointer()
-    .hover((s) => s.opacity(0.88))
+    .hover((s) => (hoverBg ? s.bg(hoverBg) : s.opacity(0.88)))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click(onClick)
     .when(busy, (el) =>
-      el.child(svg("mods/booastrum-queue/icons/spinner.svg").size(12).flex_none().spin(900)),
+      el.child(svg("mods/booastrum-queue/icons/spinner.svg").size(12).flex_none().text_color(iconColor || fg).spin(900)),
     )
     .when(!busy && Boolean(iconPath), (el) =>
-      el.child(svg(iconPath).size(13).flex_none()),
+      el.child(svg(iconPath).size(13).flex_none().text_color(iconColor || fg)),
     )
-    .child(label)
+    .when(Boolean(label), (el) => el.child(label))
     .when(badge !== null && badge !== undefined && badge > 0, (el) =>
       el.child(
         div()
           .px(5)
           .py(1)
-          .rounded(4)
+          .rounded_full()
           .bg(fg + "22")
           .text_size(10.5)
           .child(String(badge)),
@@ -241,6 +278,15 @@ export default class BooastrumQueue extends View {
 
     this.isDialog = false;
     this.handle = cx.focus_handle();
+    this.themePref = readSavedThemePref("auto");
+    this.density = readSavedDensityPref("default");
+    this.brand = new BrandController();
+    this.tabsCtrl = new GlassTabsController();
+    try {
+      this.fonts = resolveFontStack(herdrApi.fonts?.() || []);
+    } catch {
+      this.fonts = resolveFontStack([]);
+    }
     this.tab = validTab(safeStorageGet(ACTIVE_TAB_KEY, "queue"));
     const storedShowEphemeral = safeStorageGet(SHOW_EPHEMERAL_KEY, true);
     this.showEphemeral =
@@ -293,6 +339,7 @@ export default class BooastrumQueue extends View {
     this.debounceTimer = null;
     this.pollTimer = null;
     this.pollIntervalMs = 0;
+    this.brandIntroTimer = null;
     this.refreshSeq = 0;
     this.refreshTask = null;
     this.loadingStartedAt = 0;
@@ -342,6 +389,14 @@ export default class BooastrumQueue extends View {
     // (including `nextCommand()`, `watchFolder()`, and the initial `refresh()`).
     if (checking()) return;
 
+    if (typeof globalThis.window?.paint_path === "function") {
+      this.brandIntroTimer = cx.timer.after(150, (tCx) => {
+        this.brandIntroTimer = null;
+        if (this.closed) return;
+        this.brand.startReplay(tCx, { force: true, syncWordmark: false });
+      });
+    }
+
     cx.spawn(async (cmdCx) => {
       while (!this.closed) {
         const cmd = await nextCommand();
@@ -349,6 +404,7 @@ export default class BooastrumQueue extends View {
         if (cmd === "focus") {
           this.handle.focus();
         } else if (cmd === "refresh") {
+          this.brand.startReplay(cmdCx, { force: true, syncWordmark: false });
           this.refresh(cmdCx, { forceContext: true, preempt: true });
         } else if (cmd === "tick") {
           this.runTick(cmdCx);
@@ -359,6 +415,42 @@ export default class BooastrumQueue extends View {
         } else if (cmd === "search") {
           this.setTab("queue");
           this.board.focusSearch();
+        } else if (cmd === "theme_light") {
+          this.setThemePref("light", cmdCx);
+        } else if (cmd === "theme_dark") {
+          this.setThemePref("dark", cmdCx);
+        } else if (cmd === "theme_auto") {
+          this.setThemePref("auto", cmdCx);
+        } else if (cmd === "theme_cycle") {
+          this.cycleTheme(cmdCx);
+        } else if (cmd === "density_compact") {
+          this.setDensity("compact", cmdCx);
+        } else if (cmd === "density_default") {
+          this.setDensity("default", cmdCx);
+        } else if (cmd === "density_spacious") {
+          this.setDensity("spacious", cmdCx);
+        } else if (cmd === "tab_beads") {
+          this.setTab("beads", cmdCx);
+        } else if (cmd === "tab_queue") {
+          this.setTab("queue", cmdCx);
+        } else if (cmd === "tab_deps") {
+          this.setTab("deps", cmdCx);
+        } else if (cmd === "tab_mirror") {
+          this.setTab("mirror", cmdCx);
+        } else if (cmd === "drawer_close") {
+          this.selectItem(null, cmdCx);
+        } else if (cmd === "drawer_open") {
+          const items = this.queue?.items || [];
+          const pick = items.find((i) => i.column === "running") || items.find((i) => i.column === "action") || items[0] || null;
+          if (pick) this.selectItem(pick, cmdCx);
+        } else if (cmd === "replay_brand") {
+          this.brand.startReplay(cmdCx, { force: true, syncWordmark: false });
+        } else if (cmd === "scroll_action") {
+          const activeBoard = this.tab === "beads" ? this.beadsBoard : this.board;
+          activeBoard?.scrollBy?.(-640, cmdCx);
+        } else if (cmd === "scroll_start") {
+          const activeBoard = this.tab === "beads" ? this.beadsBoard : this.board;
+          activeBoard?.scrollBy?.(10000, cmdCx);
         }
         cmdCx.notify();
       }
@@ -377,7 +469,63 @@ export default class BooastrumQueue extends View {
     }
     this.tab = next;
     safeStorageSet(ACTIVE_TAB_KEY, next);
+    if (this.selectedId) {
+      this.selectItem(null, cx);
+      return;
+    }
     cx?.notify?.();
+  }
+
+  currentLogicalWidth() {
+    const rawW = Number(this.size?.width) || 0;
+    if (!(rawW > 0)) return 1200;
+    let zoom = 1;
+    try {
+      zoom = Number(herdrApi.settings?.()?.zoom) || 1;
+    } catch {
+      zoom = 1;
+    }
+    return rawW / (zoom > 0 ? zoom : 1);
+  }
+
+  setThemePref(next, cx = null) {
+    const pref = THEME_CYCLE.includes(next) ? next : "auto";
+    this.themePref = pref;
+    saveThemePref(pref);
+    cx?.notify?.();
+  }
+
+  cycleTheme(cx = null) {
+    const idx = THEME_CYCLE.indexOf(this.themePref);
+    this.setThemePref(THEME_CYCLE[(idx + 1) % THEME_CYCLE.length], cx);
+  }
+
+  setDensity(next, cx = null) {
+    if (!DENSITY_TOKENS[next]) return;
+    this.density = next;
+    saveDensityPref(next);
+    cx?.notify?.();
+  }
+
+  cycleDensity(cx = null) {
+    const idx = DENSITY_CYCLE.indexOf(this.density);
+    this.setDensity(DENSITY_CYCLE[(idx + 1) % DENSITY_CYCLE.length], cx);
+  }
+
+  currentPalette() {
+    let appearance = "";
+    let hostBg = "";
+    try {
+      appearance = globalThis.window?.appearance?.() || "";
+    } catch {
+      appearance = "";
+    }
+    try {
+      hostBg = theme()?.background || "";
+    } catch {
+      hostBg = "";
+    }
+    return resolveToneNotePalette(this.themePref, appearance, hostBg);
   }
 
   close(cx) {
@@ -385,6 +533,11 @@ export default class BooastrumQueue extends View {
       return this.dialog?.close?.(cx);
     }
     this.closed = true;
+    if (this.brandIntroTimer) {
+      this.brandIntroTimer.cancel();
+      this.brandIntroTimer = null;
+    }
+    this.brand?.dispose?.();
     this.refreshSeq += 1;
     this.detailReqSeq += 1;
     if (this.debounceTimer) {
@@ -1304,6 +1457,10 @@ export default class BooastrumQueue extends View {
       }
       this.setTab("deps", cx);
     }
+    if (switchToDeps && this.currentLogicalWidth() < 960) {
+      cx?.notify?.();
+      return;
+    }
     if (epicItem) {
       this.selectItem(epicItem, cx);
     } else {
@@ -1367,6 +1524,7 @@ export default class BooastrumQueue extends View {
       height: size.height,
       props: {
         dialogType,
+        themePref: this.themePref,
         ctx: dialogCtx,
         projects: projectEntries,
         targetProjectId: dialogCtx?.projectId || "",
@@ -1413,8 +1571,9 @@ export default class BooastrumQueue extends View {
 
   handleKeyDown(e, cx) {
     const activeBoard = this.tab === "beads" ? this.beadsBoard : this.tab === "queue" ? this.board : null;
-    if (this.beadsBoard.searchFocused || this.board.searchFocused) {
+    if (this.beadsBoard.searchFocused || this.board.searchFocused || this.deps?.eventInputFocused) {
       if (e.key === "escape") {
+        this.deps?.eventFilterInput?.blur?.();
         this.handle.focus();
         cx.stop_propagation();
         cx.notify();
@@ -1428,12 +1587,24 @@ export default class BooastrumQueue extends View {
     }
     if (e.key === "/") {
       if (activeBoard) activeBoard.focusSearch();
+      else if (this.tab === "mirror") this.deps?.eventFilterInput?.focus?.();
       cx.stop_propagation();
       cx.notify();
       return;
     }
     if (e.key === "r") {
+      this.brand.startReplay(cx, { force: true, syncWordmark: false });
       this.refresh(cx, { forceContext: false });
+      cx.stop_propagation();
+      return;
+    }
+    if (e.key === "m") {
+      this.cycleTheme(cx);
+      cx.stop_propagation();
+      return;
+    }
+    if (e.key === "d") {
+      this.cycleDensity(cx);
       cx.stop_propagation();
       return;
     }
@@ -1464,7 +1635,7 @@ export default class BooastrumQueue extends View {
     }
   }
 
-  renderTopBar(t) {
+  renderTopBar(t, paneWidth = 1200) {
     const queue = this.queue;
     const runner = queue?.runner || {};
     const multi = this.panelMode === "multi" && this.workspaceProjects.length > 1;
@@ -1497,10 +1668,10 @@ export default class BooastrumQueue extends View {
             .join(" · ")
         : "Runner idle (starts automatically on Queue / Dispatch)";
     const runnerLabel = multi
-      ? `${activeRunners}/${runnerPerProject.length || projectCount} runners active`
+      ? `${activeRunners}/${runnerPerProject.length || projectCount}`
       : runnerActive
-        ? "Runner active"
-        : "Runner idle";
+        ? "Active"
+        : "Idle";
     const pickerLabel = multi
       ? `Multi · ${projectCount} projects`
       : this.ctx
@@ -1511,140 +1682,234 @@ export default class BooastrumQueue extends View {
       multi ? this.projectFilter : "all",
     );
 
-    return h_flex()
-      .flex_none()
-      .h(46)
-      .px(12)
-      .gap(10)
+    const themeLabel =
+      this.themePref === "auto" ? "Auto" : this.themePref === "light" ? "Sand" : "Dark";
+    const themeIcon = t.mode === "dark" ? `${TN_ICONS}/moon.svg` : `${TN_ICONS}/sun.svg`;
+    const barMode = resolveTopBarMode(paneWidth);
+    const isWide = barMode === "wide";
+    const isNarrow = barMode === "narrow";
+    const tightActions = isNarrow || paneWidth < 860;
+    const actionPx = isNarrow ? 5 : tightActions ? 6 : 7;
+    const newBeadPx = isNarrow ? 6 : tightActions ? 7 : 8;
+
+    const brandNode = renderBrandLockup(this.brand, t, {
+      size: isNarrow ? 24 : isWide ? 28 : 28,
+      uiFont: this.fonts.ui,
+      wordmarkSize: isNarrow ? 12 : isWide ? 13.5 : 13.5,
+    });
+
+    const pickerNode = Button.new("project-picker")
+      .h(28)
+      .px(isNarrow ? 5 : 7)
+      .gap(isNarrow ? 3 : 5)
+      .rounded(8)
+      .flex()
       .items_center()
-      .bg(t.chrome)
-      .border_b(1)
+      .bg(t.bgSurface)
+      .border_1()
       .border_color(t.border)
+      .text_size(isNarrow ? 11.5 : 12)
+      .font_medium()
+      .text_color(t.ink)
+      .tooltip(pickerLabel)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.bgHover).border_color(t.borderHover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => this.openDialog("project-config"))
+      .child(svg("mods/booastrum-queue/icons/folder.svg").size(isNarrow ? 12 : 13).flex_none().text_color(t.inkMuted))
+      .child(div().max_w(isNarrow ? 60 : tightActions ? 100 : isWide ? 104 : 135).truncate().child(pickerLabel));
+
+    const runnerNode = h_flex()
+      .flex_none()
+      .px(isNarrow ? 5 : tightActions ? 6 : 6)
+      .h(24)
+      .gap(5)
+      .items_center()
+      .rounded_full()
+      .tooltip(runnerTooltip)
+      .bg(runnerActive ? t.infoSoft : t.bgRecessed)
+      .border_1()
+      .border_color(runnerActive ? t.infoBorder : t.border)
+      .text_size(11)
+      .font_medium()
+      .text_color(runnerActive ? t.infoInk : t.inkMuted)
+      .when(runnerActive, (el) =>
+        el.child(
+          svg("mods/booastrum-queue/icons/spinner.svg")
+            .size(10)
+            .flex_none()
+            .text_color(t.info)
+            .spin(900),
+        ),
+      )
+      .when(!runnerActive, (el) =>
+        el.child(div().size(6).rounded_full().bg(t.inkFaint)),
+      )
+      .when(!tightActions, (el) => el.child(runnerLabel));
+
+    const navTabsNode = renderGlassTabs({
+      id: "main-tabs",
+      items: TABS.map((tb) => ({
+        ...tb,
+        id: `tab-${tb.id}`,
+        label: isNarrow
+          ? tb.id === "deps"
+            ? "Epics"
+            : tb.id === "mirror"
+              ? "Mirror"
+              : tb.label
+          : tb.label,
+      })),
+      value: this.tab,
+      onChange: (next, cx) => this.setTab(next, cx),
+      controller: this.tabsCtrl,
+      t,
+      size: isWide ? "md" : "sm",
+      showActiveDot: true,
+      showShortcuts: !isNarrow,
+      uiFont: this.fonts.ui,
+      monoFont: this.fonts.mono,
+    });
+
+    const actionsNode = h_flex()
+      .gap(isNarrow ? 3 : 4)
+      .items_center()
+      .flex_none()
+      .child(
+        topButton("btn-new-wip", tightActions ? "" : "WIP", "mods/booastrum-queue/icons/plus.svg", {
+          bg: t.bgSurface,
+          fg: t.ink,
+          border: t.border,
+          hoverBg: t.bgHover,
+          px: actionPx,
+          tooltip: "New WIP Card",
+          onClick: () => this.openDialog("create-wip"),
+        }),
+      )
+      .child(
+        topButton("btn-new-bead", tightActions ? "New" : "New Bead", "mods/booastrum-queue/icons/plus.svg", {
+          bg: t.primary,
+          fg: t.inkOnPrimary,
+          hoverBg: t.primaryHover,
+          px: newBeadPx,
+          tooltip: "New Bead (n)",
+          onClick: () => this.openDialog("create"),
+        }),
+      )
+      .child(
+        topButton("btn-tick", "", "mods/booastrum-queue/icons/play.svg", {
+          bg: t.bgSurface,
+          fg: t.ink,
+          border: t.border,
+          hoverBg: t.bgHover,
+          px: actionPx,
+          tooltip: "Tick runner (t)",
+          busy: this.actions.isBusy("tick"),
+          onClick: (_e, cx) => this.runTick(cx),
+        }),
+      )
+      .child(
+        topButton("btn-clean", "", "mods/booastrum-queue/icons/clean.svg", {
+          bg: t.bgSurface,
+          fg: pendingCleanups > 0 ? t.warningInk : t.inkMuted,
+          border: pendingCleanups > 0 ? t.warningBorder : t.border,
+          hoverBg: t.bgHover,
+          px: actionPx,
+          badge: pendingCleanups,
+          tooltip: "Clean Pending Resources",
+          onClick: () => this.runCleanDialog(),
+        }),
+      )
+      .child(
+        topButton("btn-refresh", "", "mods/booastrum-queue/icons/refresh.svg", {
+          bg: t.bgSurface,
+          fg: t.ink,
+          iconColor: t.m3Orange,
+          border: t.border,
+          hoverBg: t.bgHover,
+          px: actionPx,
+          busy: this.loading && !this.loadingSilent,
+          tooltip: "Refresh queue & replay M3 stamp (r)",
+          onClick: (_e, cx) => {
+            this.brand.startReplay(cx, { force: true, syncWordmark: false });
+            this.refresh(cx, { forceContext: false, preempt: true });
+          },
+        }),
+      )
+      .child(
+        topButton("btn-theme-toggle", tightActions ? "" : themeLabel, themeIcon, {
+          bg: t.bgSurface,
+          fg: t.inkSecondary,
+          iconColor: t.mode === "dark" ? t.warning : t.accentInk,
+          border: t.border,
+          hoverBg: t.bgHover,
+          px: actionPx,
+          tooltip: `Theme: ${themeLabel} — click to cycle Auto / Sand / Dark (m)`,
+          onClick: (_e, cx) => this.cycleTheme(cx),
+        }),
+      );
+
+    if (!isWide) {
+      return v_flex()
+        .id("topbar-compact")
+        .flex_none()
+        .w_full()
+        .px(isNarrow ? 8 : 10)
+        .py(6)
+        .gap(6)
+        .bg(t.glassBarBg)
+        .border_b(1)
+        .border_color(t.glassBarBorder)
+        .child(
+          h_flex()
+            .w_full()
+            .items_center()
+            .gap(isNarrow ? 4 : 8)
+            .child(
+              h_flex()
+                .flex_1()
+                .min_w(0)
+                .items_center()
+                .gap(isNarrow ? 4 : 7)
+                .child(brandNode)
+                .child(pickerNode)
+                .child(runnerNode),
+            )
+            .child(actionsNode),
+        )
+        .child(
+          h_flex()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .gap(6)
+            .child(navTabsNode),
+        );
+    }
+
+    return h_flex()
+      .id("topbar-wide")
+      .flex_none()
+      .h(50)
+      .px(8)
+      .gap(6)
+      .items_center()
+      .bg(t.glassBarBg)
+      .border_b(1)
+      .border_color(t.glassBarBorder)
       .child(
         h_flex()
           .gap(8)
           .items_center()
-          .child(
-            Button.new("project-picker")
-              .h(28)
-              .px(10)
-              .gap(6)
-              .rounded(6)
-              .flex()
-              .items_center()
-              .bg(t.raised)
-              .border_1()
-              .border_color(t.border)
-              .text_size(12)
-              .font_medium()
-              .text_color(t.foreground)
-              .cursor_pointer()
-              .hover((s) => s.bg(t.hover))
-              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .on_click(() => this.openDialog("project-config"))
-              .child(svg("mods/booastrum-queue/icons/folder.svg").size(13).flex_none().text_color(t.muted))
-              .child(div().max_w(180).truncate().child(pickerLabel)),
-          )
-          .child(
-            h_flex()
-              .px(8)
-              .h(24)
-              .gap(5)
-              .items_center()
-              .rounded(5)
-              .tooltip(runnerTooltip)
-              .bg(runnerActive ? (t.working || t.accent) + "20" : t.raised)
-              .text_size(11)
-              .text_color(runnerActive ? t.working || t.accent : t.dim)
-              .when(runnerActive, (el) =>
-                el.child(
-                  svg("mods/booastrum-queue/icons/spinner.svg")
-                    .size(10)
-                    .flex_none()
-                    .spin(900),
-                ),
-              )
-              .child(div().size(6).rounded(3).bg(t.dim))
-              .child(runnerLabel),
-          ),
+          .flex_none()
+          .child(brandNode)
+          .child(div().w(1).h(18).bg(t.borderStrong))
+          .child(pickerNode)
+          .child(runnerNode),
       )
-      .child(
-        Tabs.new("main-tabs")
-          .flex()
-          .items_center()
-          .gap(4)
-          .children(
-            TABS.map((tb) => {
-              const active = this.tab === tb.id;
-              return Tab.new(`tab-${tb.id}`)
-                .selected(active)
-                .h(28)
-                .px(10)
-                .rounded(6)
-                .flex()
-                .items_center()
-                .text_size(12)
-                .font_medium()
-                .cursor_pointer()
-                .bg(active ? t.selected : t.chrome)
-                .text_color(active ? t.foreground : t.muted)
-                .when(active, (el) => el.border_1().border_color(t.border))
-                .hover((s) => s.bg(t.hover).text_color(t.foreground))
-                .on_click((_e, cx) => {
-                  this.setTab(tb.id, cx);
-                })
-                .child(tb.label);
-            }),
-          ),
-      )
+      .child(navTabsNode)
       .child(div().flex_1())
-      .child(
-        h_flex()
-          .gap(6)
-          .items_center()
-          .child(
-            topButton("btn-new-wip", "New WIP Card", "mods/booastrum-queue/icons/plus.svg", {
-              bg: t.raised,
-              fg: t.foreground,
-              border: t.border,
-              onClick: () => this.openDialog("create-wip"),
-            }),
-          )
-          .child(
-            topButton("btn-new-bead", "New Bead", "mods/booastrum-queue/icons/plus.svg", {
-              bg: t.solid,
-              fg: t.solid_foreground,
-              onClick: () => this.openDialog("create"),
-            }),
-          )
-          .child(
-            topButton("btn-tick", "Tick", "mods/booastrum-queue/icons/play.svg", {
-              bg: t.raised,
-              fg: t.foreground,
-              border: t.border,
-              busy: this.actions.isBusy("tick"),
-              onClick: (_e, cx) => this.runTick(cx),
-            }),
-          )
-          .child(
-            topButton("btn-clean", "Clean Pending", "mods/booastrum-queue/icons/clean.svg", {
-              bg: t.raised,
-              fg: pendingCleanups > 0 ? t.blocked || t.ansi3 : t.muted,
-              border: t.border,
-              badge: pendingCleanups,
-              onClick: () => this.runCleanDialog(),
-            }),
-          )
-          .child(
-            topButton("btn-refresh", "Refresh", "mods/booastrum-queue/icons/refresh.svg", {
-              bg: t.raised,
-              fg: t.foreground,
-              border: t.border,
-              busy: this.loading && !this.loadingSilent,
-              onClick: (_e, cx) => this.refresh(cx, { forceContext: false, preempt: true }),
-            }),
-          ),
-      );
+      .child(actionsNode);
   }
 
   render(cx) {
@@ -1685,7 +1950,7 @@ export default class BooastrumQueue extends View {
       });
     }
 
-    const t = theme();
+    const t = this.currentPalette();
     const mismatch = this.runnerMismatch;
     const mismatchKey = mismatch && this.ctx ? `${this.ctx.db || ""}|${mismatch.db || ""}` : "";
     const showRunnerMismatch = Boolean(mismatch && mismatchKey && mismatchKey !== this.dismissedMismatchKey);
@@ -1708,15 +1973,16 @@ export default class BooastrumQueue extends View {
 
     const selectedItem =
       this.selectedId && queue ? queue.itemsById.get(this.selectedId) || null : null;
-
-    const inspectorWidth = Math.min(420, Math.max(280, Math.round((this.size?.width ?? 1200) * 0.35)));
+    const paneWidth = this.currentLogicalWidth();
+    const drawerWidth = computeFloatingDrawerWidth(paneWidth);
 
     return v_flex()
       .id("root")
       .size_full()
       .min_h(0)
-      .bg(t.background)
-      .text_color(t.foreground)
+      .bg(t.bg)
+      .text_color(t.ink)
+      .font_family(this.fonts.ui)
       .text_size(13)
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.handleKeyDown(e, cx))
@@ -1724,7 +1990,7 @@ export default class BooastrumQueue extends View {
         this.size = size;
         cx.notify();
       })
-      .child(this.renderTopBar(t))
+      .child(this.renderTopBar(t, paneWidth))
       .when(Boolean(this.error), (el) =>
         el.child(
           h_flex()
@@ -1863,14 +2129,16 @@ export default class BooastrumQueue extends View {
         ),
       )
       .child(
-        h_flex()
+        div()
+          .relative()
           .flex_1()
           .min_h(0)
+          .w_full()
+          .overflow_hidden()
           .child(
             div()
-              .flex_1()
+              .size_full()
               .min_w(0)
-              .h_full()
               .when(!queue && this.loading, (el) =>
                 el.child(
                   h_flex()
@@ -1878,8 +2146,8 @@ export default class BooastrumQueue extends View {
                     .items_center()
                     .justify_center()
                     .gap(8)
-                    .text_color(t.muted)
-                    .child(svg("mods/booastrum-queue/icons/spinner.svg").size(16).spin(900))
+                    .text_color(t.inkMuted)
+                    .child(svg("mods/booastrum-queue/icons/spinner.svg").size(16).text_color(t.m3Orange).spin(900))
                     .child("Loading booastrum queue…"),
                 ),
               )
@@ -1907,6 +2175,11 @@ export default class BooastrumQueue extends View {
                       loadAllClosed: this.loadAllClosed,
                       onToggleLoadAllClosed: (next, clickCx) =>
                         this.setLoadAllClosed(next, clickCx),
+                      palette: t,
+                      density: this.density,
+                      fonts: this.fonts,
+                      tabsCtrl: this.tabsCtrl,
+                      onChangeDensity: (next, clickCx) => this.setDensity(next, clickCx),
                     },
                     cx,
                   ),
@@ -1936,6 +2209,11 @@ export default class BooastrumQueue extends View {
                       loadAllClosed: this.loadAllClosed,
                       onToggleLoadAllClosed: (next, clickCx) =>
                         this.setLoadAllClosed(next, clickCx),
+                      palette: t,
+                      density: this.density,
+                      fonts: this.fonts,
+                      tabsCtrl: this.tabsCtrl,
+                      onChangeDensity: (next, clickCx) => this.setDensity(next, clickCx),
                     },
                     cx,
                   ),
@@ -1961,47 +2239,44 @@ export default class BooastrumQueue extends View {
                       countClosedStats: this.countClosedStats,
                       onToggleCountClosedStats: (next, clickCx) =>
                         this.setCountClosedStats(next, clickCx),
+                      palette: t,
+                      fonts: this.fonts,
+                      paneWidth,
                     },
                     cx,
                   ),
                 ),
               ),
           )
-          .when(Boolean(selectedItem), (el) =>
-            el.child(
-              div()
-                .w(inspectorWidth)
-                .h_full()
-                .flex_none()
-                .border_l(1)
-                .border_color(t.border)
-                .bg(t.surface)
-                .child(
-                  this.inspector.render(
-                    {
-                      item: selectedItem,
-                      detail: this.detailItemId === selectedItem.id ? this.detail : null,
-                      beadDetail: this.detailItemId === selectedItem.id ? this.beadDetail : null,
-                      detailLoading: this.detailLoading && this.detailItemId === selectedItem.id,
-                      detailError: this.detailItemId === selectedItem.id ? this.detailError : null,
-                      actions: this.actions,
-                      ctx: selectedItem?.projectCtx || this.ctx,
-                      queue,
-                      activeTab: this.tab,
-                      onOpenDialog: (type, extra) => this.openDialog(type, extra),
-                      onClose: (clickCx) => this.selectItem(null, clickCx),
-                      onSelectItem: (item, clickCx) => this.selectItem(item, clickCx),
-                      onOpenEpic: (epicId, clickCx, opts) => this.openEpic(epicId, clickCx, opts),
-                      showEphemeral: this.showEphemeral,
-                      onRefreshDetail: (clickCx) => {
-                        if (selectedItem?.taskId || selectedItem?.beadId) {
-                          this.selectItem(selectedItem, clickCx, { forceDetail: true });
-                        }
-                      },
-                    },
-                    cx,
-                  ),
-                ),
+          .child(
+            this.inspector.render(
+              {
+                item: selectedItem,
+                open: Boolean(selectedItem),
+                palette: t,
+                fonts: this.fonts,
+                drawerWidth,
+                paneWidth,
+                detail: selectedItem && this.detailItemId === selectedItem.id ? this.detail : null,
+                beadDetail: selectedItem && this.detailItemId === selectedItem.id ? this.beadDetail : null,
+                detailLoading: Boolean(selectedItem) && this.detailLoading && this.detailItemId === selectedItem.id,
+                detailError: selectedItem && this.detailItemId === selectedItem.id ? this.detailError : null,
+                actions: this.actions,
+                ctx: selectedItem?.projectCtx || this.ctx,
+                queue,
+                activeTab: this.tab,
+                onOpenDialog: (type, extra) => this.openDialog(type, extra),
+                onClose: (clickCx) => this.selectItem(null, clickCx),
+                onSelectItem: (item, clickCx) => this.selectItem(item, clickCx),
+                onOpenEpic: (epicId, clickCx, opts) => this.openEpic(epicId, clickCx, opts),
+                showEphemeral: this.showEphemeral,
+                onRefreshDetail: (clickCx) => {
+                  if (selectedItem?.taskId || selectedItem?.beadId) {
+                    this.selectItem(selectedItem, clickCx, { forceDetail: true });
+                  }
+                },
+              },
+              cx,
             ),
           ),
       );

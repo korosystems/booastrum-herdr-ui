@@ -525,17 +525,32 @@ function projectIdBase(name) {
   return id || "project";
 }
 
-function normalizeProject(raw, index = 0) {
+function firstNonEmptyString(values) {
+  for (const val of values) {
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  return "";
+}
+
+export function normalizeProject(raw, index = 0) {
   if (!raw || typeof raw !== "object") return null;
+  const repo = firstNonEmptyString([raw.repo, raw.root]);
+  const db = firstNonEmptyString([raw.db, raw.db_path, raw.dbPath]);
+  const bdDir = firstNonEmptyString([raw.bdDir, raw.bd_dir]);
+  const config = firstNonEmptyString([raw.config, raw.config_path, raw.configPath]);
+  const formulasDir = firstNonEmptyString([raw.formulasDir, raw.formulas_dir]);
   const fields = {
     id: typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : `project-${index + 1}`,
-    name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : projectBasename(raw),
-    repo: typeof raw.repo === "string" ? raw.repo.trim() : "",
+    name:
+      typeof raw.name === "string" && raw.name.trim()
+        ? raw.name.trim()
+        : projectBasename({ ...raw, repo, db, bdDir, config, formulasDir }),
+    repo,
     machine: normalizeMachine(raw.machine),
-    db: typeof raw.db === "string" ? raw.db.trim() : "",
-    bdDir: typeof raw.bdDir === "string" ? raw.bdDir.trim() : "",
-    config: typeof raw.config === "string" ? raw.config.trim() : "",
-    formulasDir: typeof raw.formulasDir === "string" ? raw.formulasDir.trim() : "",
+    db,
+    bdDir,
+    config,
+    formulasDir,
     bin: typeof raw.bin === "string" ? raw.bin.trim() : "",
     env: typeof raw.env === "string" ? raw.env.trim() : "",
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : 0,
@@ -1297,6 +1312,17 @@ export function buildContextFromProps(rawProps, overrideCtx = null) {
 
 export async function resolveContext(rawProps, { focusedInfo, spaceList, paneList, sharedOverride } = {}) {
   const isAutoDetectSignal = Boolean(sharedOverride && sharedOverride.__autoDetect);
+
+  // Explicit single-project `props.projects` isolates this tab from projects.json
+  // activeProject (matching resolveWorkspaceProjects precedence) without touching
+  // the persisted active-project mirror.
+  const propsProjects = Array.isArray(rawProps?.projects) ? rawProps.projects : null;
+  if (propsProjects && propsProjects.length === 1) {
+    const isolated = normalizeProject(propsProjects[0]);
+    if (isolated) {
+      return buildContextFromProps(rawProps, { ...isolated, projectId: isolated.id, source: "props" });
+    }
+  }
 
   // projects.json is the authoritative source: an explicit activeProject wins over any
   // stale shared.json override left behind by a previous session.

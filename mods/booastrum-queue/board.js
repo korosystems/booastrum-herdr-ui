@@ -1,4 +1,4 @@
-import { div, svg, list } from "gpui-kit";
+import * as gpuiKit from "gpui-kit";
 import {
   v_flex,
   h_flex,
@@ -17,6 +17,22 @@ import {
 import { settings, theme, notify } from "herdr";
 import { createColumnScrollLock } from "./scroll-lock.js";
 import { isDeferredItem } from "./store.js";
+import {
+  DENSITY_TOKENS,
+  priorityPalette,
+  stepToneColor,
+  formatCardDisplayId,
+} from "./tonenote_tokens.js";
+import { buildTopRailPath } from "./rounded_paths.js";
+import { renderGlassTabs } from "./glass_tabs.js";
+
+const { div, svg, list } = gpuiKit;
+const TN_ICONS = "mods/booastrum-queue/assets/icons";
+const DENSITY_TABS = [
+  { value: "compact", label: "Compact", estimatedWidth: 64 },
+  { value: "default", label: "Default", estimatedWidth: 56 },
+  { value: "spacious", label: "Spacious", estimatedWidth: 66 },
+];
 
 const BOOASTRUM_COLUMNS = [
   { key: "ready", label: "Ready", emptyText: "No ready beads" },
@@ -649,12 +665,61 @@ export class BoardController {
       .child(div().text_size(10.5).text_color(t.dim).child("idle"));
   }
 
-  renderStepProgress(item, t, { interactive = true } = {}) {
+  renderStepProgress(item, t, { interactive = true, monoFont = null } = {}) {
     const steps = item.steps || [];
     if (!steps.length) return null;
     const total = steps.length;
     const done = steps.filter((s) => s.status === "done").length;
     const cur = item.currentStep;
+    const hasRunning = steps.some((s) => s.status === "running" || s.status === "working" || s.status === "in_progress");
+    const useSegmented = Boolean(t.bgRecessed);
+    if (useSegmented) {
+      return v_flex()
+        .gap(3)
+        .child(
+          h_flex()
+            .items_center()
+            .justify_between()
+            .gap(6)
+            .text_size(10.5)
+            .text_color(t.inkMuted || t.muted)
+            .child(
+              h_flex()
+                .items_center()
+                .gap(5)
+                .min_w(0)
+                .when(hasRunning, (el) =>
+                  el.child(div().size(6).rounded_full().bg(t.info || t.working || t.accent).flex_none()),
+                )
+                .child(div().truncate().child(cur ? `${cur.stepId} (${cur.status})` : "steps")),
+            )
+            .child(
+              div()
+                .flex_none()
+                .when(Boolean(monoFont), (el) => el.font_family(monoFont))
+                .text_color(t.inkFaint || t.dim)
+                .child(`${done}/${total}`),
+            ),
+        )
+        .child(
+          h_flex()
+            .w_full()
+            .h(4)
+            .rounded_full()
+            .overflow_hidden()
+            .bg(t.bgRecessed)
+            .children(
+              steps.map((s, idx) =>
+                div()
+                  .flex_1()
+                  .h_full()
+                  .rounded(2)
+                  .when(idx < steps.length - 1, (el) => el.mr(1))
+                  .bg(stepToneColor(s.status, t)),
+              ),
+            ),
+        );
+    }
     const pct = Math.round((done / total) * 100);
     const barColor =
       cur?.status === "failed"
@@ -671,24 +736,24 @@ export class BoardController {
             ProgressTrack.new()
               .w_full()
               .h(3)
-              .rounded(2)
+              .rounded_full()
               .bg(t.raised)
               .overflow_hidden()
               .child(
                 ProgressIndicator.new()
                   .h_full()
                   .w(`${pct}%`)
-                  .rounded(2)
+                  .rounded_full()
                   .bg(barColor),
               ),
           )
       : div()
           .w_full()
           .h(3)
-          .rounded(2)
+          .rounded_full()
           .bg(t.raised)
           .overflow_hidden()
-          .child(div().h_full().w(`${pct}%`).rounded(2).bg(barColor));
+          .child(div().h_full().w(`${pct}%`).rounded_full().bg(barColor));
     return v_flex()
       .gap(3)
       .child(
@@ -921,9 +986,12 @@ export class BoardController {
       );
   }
 
-  renderCard(item, { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog }, t, { interactive = true } = {}) {
+  renderCard(item, { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog, density = "default", fonts = null }, t, { interactive = true } = {}) {
+    const d = DENSITY_TOKENS[density] || DENSITY_TOKENS.default;
+    const monoFont = fonts?.mono || null;
+    const uiFont = fonts?.ui || null;
     const selected = item.id === selectedId;
-    const pStyle = priorityStyle(item.priority, t);
+    const pMeta = priorityPalette(item.priority, t);
     const reason = actionReasonBadge(item.actionReason, t);
     const sessionLabel = item.sessionInfo?.spaceName || item.sessionInfo?.tabName
       ? [item.sessionInfo.spaceName, item.sessionInfo.tabName].filter(Boolean).join(" · ")
@@ -933,7 +1001,18 @@ export class BoardController {
     const actionRow = interactive
       ? this.renderCardActions(item, { actions, onOpenDialog }, t)
       : null;
+    const rawCardId = item.beadId || item.rawId || item.id;
     const cardIdText = item.beadId && item.taskId ? `${item.beadId} · #${item.taskId}` : item.rawId || item.id;
+    const maxIdChars =
+      d.key === "compact"
+        ? 11
+        : d.key === "spacious"
+          ? 16
+          : d.showIssueType && item.issueType
+            ? 11
+            : 15;
+    const displayId = formatCardDisplayId(rawCardId, item.beadId && item.taskId ? item.taskId : null, maxIdChars);
+    const insetY = Math.max(7, d.cardRadius - 4);
     const cardCopyText = [
       cardIdText,
       String(item.title || ""),
@@ -944,74 +1023,150 @@ export class BoardController {
       .filter(Boolean)
       .join("\n");
 
+    const cardBg = selected ? (t.bgElevated || t.selected) : (t.bgSurface || t.surface);
+    const cardBorder = selected ? (t.accentBorder || t.accent) : t.border;
+    const cardHoverBorder = t.borderHover || t.accent;
+    const summaryText = d.showSummary ? String(item.description || item.summary || "").trim() : "";
+
     return v_flex()
-      .p(10)
-      .gap(6)
-      .rounded(8)
-      .bg(selected ? t.selected : t.surface)
+      .relative()
+      .w_full()
+      .px(d.cardPadX)
+      .py(d.cardPadY)
+      .gap(d.cardGap)
+      .rounded(d.cardRadius)
+      .bg(cardBg)
       .border_1()
-      .border_color(selected ? t.accent : t.border)
+      .border_color(cardBorder)
       .cursor_pointer()
       .when(interactive, (el) =>
         el
           .id(`card-${item.id}`)
-          .hover((s) => s.bg(selected ? t.selected : t.hover))
+          .hover((s) => s.border_color(cardHoverBorder).bg(selected ? cardBg : (t.bgHover || t.hover)))
           .on_click((_e, cx) => {
             onSelectItem?.(item, cx);
           }),
       )
+      .when(selected, (el) =>
+        el.child(
+          div()
+            .absolute()
+            .top(insetY)
+            .bottom(insetY)
+            .left(2)
+            .w(3)
+            .rounded_full()
+            .bg(t.m3Orange || t.accent),
+        ),
+      )
       .child(
         h_flex()
+          .w_full()
           .items_center()
+          .justify_between()
           .gap(6)
-          .when(Boolean(item.ephemeral), (el) =>
-            el.child(chip("ephemeral", t.ansi3 || t.accent, (t.ansi3 || t.accent) + "22")),
+          .child(
+            h_flex()
+              .items_center()
+              .gap(5)
+              .min_w(0)
+              .child(
+                div()
+                  .when(Boolean(monoFont), (el) => el.font_family(monoFont))
+                  .text_size(11)
+                  .font_medium()
+                  .whitespace_nowrap()
+                  .text_color(selected ? (t.accentInk || t.accent) : (t.inkMuted || t.muted))
+                  .child(displayId),
+              )
+              .when(d.showIssueType && Boolean(item.issueType), (el) =>
+                el.child(chip(String(item.issueType), t.chipInk || t.muted, t.chipBg || t.raised)),
+              )
+              .when(Boolean(item.ephemeral), (el) =>
+                el.child(chip("ephemeral", t.warningInk || t.ansi3 || t.accent, t.warningSoft || (t.ansi3 || t.accent) + "22")),
+              ),
           )
-          .when(Boolean(pStyle), (el) =>
+          .child(
+            h_flex()
+              .flex_none()
+              .items_center()
+              .gap(4)
+              .when(Boolean(item.agentStatus), (el) =>
+                el.child(this.renderAgentStatus(item, t, { interactive })),
+              )
+              .when(Boolean(sessionLabel), (el) =>
+                el.child(chip(sessionLabel, t.accentInk || t.accent, t.accentSoft || t.accent + "18")),
+              )
+              .when(interactive, (el) =>
+                el.child(
+                  div()
+                    .id(`card-copy-${item.id}`)
+                    .w(20)
+                    .h(20)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(5)
+                    .cursor_pointer()
+                    .tooltip(`Copy ${cardIdText}`)
+                    .hover((s) => s.bg(t.bgHover || t.hover))
+                    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                    .on_click((_e, cx) => {
+                      cx.stop_propagation();
+                      cx.write_to_clipboard(cardCopyText);
+                      notify({ title: "Copied", body: cardIdText, level: "success", timeout: 1500 });
+                    })
+                    .child(svg(`${TN_ICONS}/copy.svg`).size(12).text_color(t.inkFaint || t.dim)),
+                ),
+              ),
+          ),
+      )
+      .child(
+        // Plain div (no selectable TextView) keeps long virtualized columns fast.
+        // Priority chip sits inline at the start of the title row per ToneNote v2.
+        h_flex()
+          .w_full()
+          .items_start()
+          .gap(6)
+          .when(Boolean(pMeta), (el) =>
             el.child(
               div()
-                .px(5)
-                .py(1)
-                .rounded(4)
-                .bg(pStyle.bg)
-                .text_size(10)
-                .font_semibold()
-                .text_color(pStyle.color)
-                .child(pStyle.label),
+                .flex_none()
+                .pt(1)
+                .child(
+                  div()
+                    .px(5)
+                    .py(1)
+                    .rounded(4)
+                    .bg(pMeta.bg)
+                    .border_1()
+                    .border_color(pMeta.border)
+                    .text_size(10)
+                    .font_semibold()
+                    .text_color(pMeta.fg)
+                    .child(pMeta.label),
+                ),
             ),
           )
           .child(
             div()
               .flex_1()
               .min_w(0)
-              .truncate()
-              .text_size(11)
-              .text_color(t.muted)
-              .child(item.beadId && item.taskId ? `${item.beadId} · #${item.taskId}` : item.rawId || item.id),
-          )
-          .when(Boolean(item.agentStatus), (el) =>
-            el.child(this.renderAgentStatus(item, t, { interactive })),
-          )
-          .when(Boolean(sessionLabel), (el) => el.child(chip(sessionLabel, t.accent, t.accent + "18")))
-          .when(interactive, (el) =>
-            el.child(
-              miniBtn(`card-copy-${item.id}`, "Copy", {
-                bg: t.raised,
-                fg: t.muted,
-                border: t.border,
-                onClick: (_e, cx) => {
-                  cx.write_to_clipboard(cardCopyText);
-                  notify({ title: "Copied", body: cardIdText, level: "success", timeout: 1500 });
-                },
-              }),
-            ),
+              .when(Boolean(uiFont), (el) => el.font_family(uiFont))
+              .text_size(d.cardTitleSize)
+              .font_medium()
+              .text_color(t.ink || t.foreground)
+              .child(item.title),
           ),
       )
-      .child(
-        // A plain div: the card title is rebuilt for every visible row, and a
-        // selectable TextView there is what made long columns scroll badly.
-        // The Inspector still renders the title selectable.
-        div().text_size(12.5).font_medium().text_color(t.foreground).child(item.title),
+      .when(Boolean(summaryText), (el) =>
+        el.child(
+          div()
+            .text_size(11.5)
+            .text_color(t.inkMuted || t.muted)
+            .truncate()
+            .child(summaryText),
+        ),
       )
       .child(
         h_flex()
@@ -1030,7 +1185,7 @@ export class BoardController {
             const epicLabel = `epic:${item.epicRawId || item.epicId}`;
             const epicTip = `Open epic: ${item.epicRawId || item.epicId}${item.epicTitle ? ` · ${item.epicTitle}` : ""}`;
             if (!interactive) {
-              return el.child(chip(epicLabel, t.accent, t.accent + "1a", t.accent + "44"));
+              return el.child(chip(epicLabel, t.accentInk || t.accent, t.accentSoft || t.accent + "1a", t.accentBorder || t.accent + "44"));
             }
             return el.child(
               div()
@@ -1038,10 +1193,12 @@ export class BoardController {
                 .px(7)
                 .py(1)
                 .rounded_full()
-                .bg(t.accent + "16")
+                .bg(t.accentSoft || t.accent + "16")
+                .border_1()
+                .border_color(t.accentBorder || t.accent + "33")
                 .text_size(10)
                 .font_medium()
-                .text_color(t.accent)
+                .text_color(t.accentInk || t.accent)
                 .whitespace_nowrap()
                 .cursor_pointer()
                 .tooltip(epicTip)
@@ -1055,64 +1212,61 @@ export class BoardController {
             );
           })
           .when(Boolean(item.formula), (el) =>
-            el.child(chip(item.formula, t.foreground, t.raised, t.border)),
+            el.child(chip(item.formula, t.inkSecondary || t.foreground, t.chipBg || t.raised, t.border)),
           )
           .when(Boolean(item.env), (el) =>
-            el.child(chip(`env:${item.env}`, t.muted, t.raised)),
+            el.child(chip(`env:${item.env}`, t.inkMuted || t.muted, t.bgRecessed || t.raised)),
           )
           .when(Boolean(item.dispatchModelLabel), (el) =>
-            el.child(chip(item.dispatchModelLabel, t.muted, t.raised, t.border)),
+            el.child(chip(item.dispatchModelLabel, t.inkMuted || t.muted, t.chipBg || t.raised, t.border)),
           )
           .when(this.mode === "beads" && item.bdStatus === "deferred", (el) =>
-            el.child(chip("deferred", t.ansi3 || t.accent, (t.ansi3 || t.accent) + "22")),
+            el.child(chip("deferred", t.warningInk || t.ansi3 || t.accent, t.warningSoft || (t.ansi3 || t.accent) + "22")),
           )
           .when(this.mode === "beads" && (item.isBlocked || item.bdStatus === "blocked"), (el) =>
-            el.child(chip(`blocked (${item.blockedBy.length})`, t.ansi1 || t.blocked, (t.ansi1 || t.blocked) + "1f")),
+            el.child(chip(`blocked (${item.blockedBy.length})`, t.dangerInk || t.ansi1 || t.blocked, t.dangerSoft || (t.ansi1 || t.blocked) + "1f")),
           )
-          .when(this.mode === "beads" && item.isOptedIn, (el) => el.child(chip("queued", t.accent, t.accent + "1f")))
-          .when(this.mode === "beads" && activeLink, (el) => el.child(chip("running", t.working || t.accent, (t.working || t.accent) + "20")))
-          .when(this.mode === "beads" && Boolean(actionLink), (el) => el.child(chip(actionLink, t.blocked || t.ansi1, (t.blocked || t.ansi1) + "20")))
-          .when(this.mode === "beads" && (item.needsReview || item.column === "review"), (el) => el.child(chip("review", t.done || t.ansi2, (t.done || t.ansi2) + "20")))
+          .when(this.mode === "beads" && item.isOptedIn, (el) => el.child(chip("queued", t.accentInk || t.accent, t.accentSoft || t.accent + "1f")))
+          .when(this.mode === "beads" && activeLink, (el) => el.child(chip("running", t.infoInk || t.working || t.accent, t.infoSoft || (t.working || t.accent) + "20")))
+          .when(this.mode === "beads" && Boolean(actionLink), (el) => el.child(chip(actionLink, t.dangerInk || t.blocked || t.ansi1, t.dangerSoft || (t.blocked || t.ansi1) + "20")))
+          .when(this.mode === "beads" && (item.needsReview || item.column === "review"), (el) => el.child(chip("review", t.doneInk || t.done || t.ansi2, t.doneSoft || (t.done || t.ansi2) + "20")))
           .when(this.mode !== "beads" && item.isOptedIn && item.column === "ready" && !(item.taskId && item.taskStatus === "active"), (el) =>
-            el.child(chip("queued", t.accent, t.accent + "1f")),
+            el.child(chip("queued", t.accentInk || t.accent, t.accentSoft || t.accent + "1f")),
           )
           .when(this.mode !== "beads" && item.column === "queue" && item.taskId && item.taskStatus === "active" && !item.hasRunningStep, (el) =>
-            el.child(chip("queued · pending", t.accent, t.accent + "1f")),
+            el.child(chip("queued · pending", t.accentInk || t.accent, t.accentSoft || t.accent + "1f")),
           )
           .when(this.mode !== "beads" && item.column === "queue" && item.isOptedIn && !(item.taskId && item.taskStatus === "active"), (el) =>
-            el.child(chip("queued", t.accent, t.accent + "1f")),
+            el.child(chip("queued", t.accentInk || t.accent, t.accentSoft || t.accent + "1f")),
           )
           .when(this.mode !== "beads" && (item.column === "ready" || item.column === "queue") && item.bdStatus === "in_progress" && item.taskStatus !== "active", (el) =>
-            el.child(chip("bd:in_progress", t.muted, t.raised)),
+            el.child(chip("bd:in_progress", t.inkMuted || t.muted, t.bgRecessed || t.raised)),
           )
           .when(this.mode !== "beads" && (item.column === "ready" || item.column === "queue") && item.isBlocked, (el) =>
-            el.child(chip(`blocked (${item.blockedBy.length})`, t.ansi1 || t.blocked, (t.ansi1 || t.blocked) + "1f")),
+            el.child(chip(`blocked (${item.blockedBy.length})`, t.dangerInk || t.ansi1 || t.blocked, t.dangerSoft || (t.ansi1 || t.blocked) + "1f")),
           )
           .when(this.mode !== "beads" && (item.column === "ready" || item.column === "queue") && item.bdStatus === "deferred", (el) =>
-            el.child(chip("deferred", t.ansi3 || t.accent, (t.ansi3 || t.accent) + "22")),
+            el.child(chip("deferred", t.warningInk || t.ansi3 || t.accent, t.warningSoft || (t.ansi3 || t.accent) + "22")),
           )
           .when(Boolean(reason) && !(this.mode === "beads" && Boolean(actionLink)), (el) =>
             el.child(chip(reason.text, reason.color, reason.color + "22")),
           )
-          // Cancelled tasks live in Closed when they have no bead, so mark them
-          // softly to keep them distinguishable from finished `done` cards
-          // without implying they need action.
           .when(
             item.column === "closed" && item.taskStatus === "cancelled" && !reason,
-            (el) => el.child(chip("cancelled", t.muted, t.raised)),
+            (el) => el.child(chip("cancelled", t.inkMuted || t.muted, t.bgRecessed || t.raised)),
           )
           .when(item.pendingCleanup, (el) =>
             el.child(
               chip(
                 `cleanup (${item.pendingCleanupCount})`,
-                t.blocked || t.ansi3,
-                (t.blocked || t.ansi3) + "20",
+                t.warningInk || t.blocked || t.ansi3,
+                t.warningSoft || (t.blocked || t.ansi3) + "20",
               ),
             ),
           ),
       )
       .when(item.steps && item.steps.length > 0, (el) =>
-        el.child(this.renderStepProgress(item, t, { interactive })),
+        el.child(this.renderStepProgress(item, t, { interactive, monoFont })),
       )
       .when(Boolean(actionRow), (el) => el.child(actionRow));
   }
@@ -1147,7 +1301,7 @@ export class BoardController {
     return cached.options;
   }
 
-  renderFilterBar(queue, t, { showEphemeral = true, onToggleShowEphemeral, showDeferred = true, onToggleShowDeferred, projects = [], projectFilter = "all", onSelectProjectFilter, countClosedStats = true, onToggleCountClosedStats } = {}) {
+  renderFilterBar(queue, t, { showEphemeral = true, onToggleShowEphemeral, showDeferred = true, onToggleShowDeferred, projects = [], projectFilter = "all", onSelectProjectFilter, countClosedStats = true, onToggleCountClosedStats, density = "default", fonts = null, tabsCtrl = null, onChangeDensity = null } = {}) {
     this.syncEnvFilter(queue);
     const types = this.syncTypeFilter(queue, projectFilter);
     let hiddenDeferred = 0;
@@ -1237,6 +1391,7 @@ export class BoardController {
         h_flex()
           .w_full()
           .gap(8)
+          .flex_wrap()
           .items_center()
           .child(
             h_flex()
@@ -1274,7 +1429,6 @@ export class BoardController {
                     }),
                   ),
               )
-              .child(div().w(1).h(16).bg(t.border).mx(2))
               .child(
                 Switch.new("filter-ephemeral")
                   .checked(showEphemeral)
@@ -1372,6 +1526,21 @@ export class BoardController {
                 if (this.typeFilters.has(type)) this.typeFilters.delete(type);
                 else this.typeFilters.add(type);
               }, t)))))
+          .when(Boolean(tabsCtrl && onChangeDensity), (el) =>
+            el.child(
+              renderGlassTabs({
+                id: `density-tabs-${this.mode}`,
+                items: DENSITY_TABS,
+                value: density,
+                onChange: (next, clickCx) => onChangeDensity(next, clickCx),
+                controller: tabsCtrl,
+                t,
+                size: "sm",
+                uiFont: fonts?.ui || "PingFang SC",
+                monoFont: fonts?.mono || "Menlo",
+              }),
+            ),
+          )
           .when(this.envFilter !== "all" || this.priorityFilters.size > 0 || this.typeFilters.size > 0 || Boolean(this.query.trim()), (el) =>
             el.child(miniBtn("filter-reset", "Reset", { bg: t.raised, fg: t.muted, onClick: (_e, cx) => {
               this.envFilter = "all";
@@ -1384,7 +1553,8 @@ export class BoardController {
       );
   }
 
-  renderActiveColumnBody(col, listItems, { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog }, t) {
+  renderActiveColumnBody(col, listItems, { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog, density = "default", fonts = null }, t) {
+    const d = DENSITY_TOKENS[density] || DENSITY_TOKENS.default;
     return div()
       .relative()
       .flex_1()
@@ -1398,8 +1568,8 @@ export class BoardController {
           .track_scroll(this.colScrolls[col.key])
           .size_full()
           .overflow_y_scroll()
-          .p(8)
-          .gap(8)
+          .p(d.lanePad)
+          .gap(d.laneGap)
           .when(listItems.length === 0, (el) =>
             el.child(
               div()
@@ -1412,7 +1582,7 @@ export class BoardController {
           )
           .children(
             listItems.map((item) =>
-              this.renderCard(item, { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog }, t),
+              this.renderCard(item, { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog, density, fonts }, t),
             ),
           ),
       )
@@ -1431,12 +1601,13 @@ export class BoardController {
   // handlers of its own, which is why the card inside it is drawn display-only
   // and the press is answered by `on_item_click` on the list (the Inspector
   // carries the real actions).
-  renderVirtualizedColumnBody(col, listItems, { selectedId, onSelectItem, itemsByKey }, t) {
+  renderVirtualizedColumnBody(col, listItems, { selectedId, onSelectItem, itemsByKey, density = "default", fonts = null }, t) {
+    const d = DENSITY_TOKENS[density] || DENSITY_TOKENS.default;
     if (listItems.length === 0) {
       return div()
         .flex_1()
         .min_h(0)
-        .p(8)
+        .p(d.lanePad)
         .child(
           div()
             .py(16)
@@ -1463,10 +1634,10 @@ export class BoardController {
             const item = listItems[i];
             return div()
               .w_full()
-              .px(8)
-              .pt(i === 0 ? 8 : 0)
-              .pb(8)
-              .child(this.renderCard(item, { selectedId }, t, { interactive: false }));
+              .px(d.lanePad)
+              .pt(i === 0 ? d.lanePad : 0)
+              .pb(d.laneGap)
+              .child(this.renderCard(item, { selectedId, density, fonts }, t, { interactive: false }));
           },
         )
           .size_full()
@@ -1566,9 +1737,16 @@ export class BoardController {
     return { omitted, truncated: truncated || omitted > 0 };
   }
 
-  render({ queue, selectedId, onSelectItem, onOpenEpic = null, actions, onOpenDialog, showEphemeral = true, onToggleShowEphemeral, showDeferred = true, onToggleShowDeferred, projects = [], projectFilter = "all", onSelectProjectFilter, countClosedStats = true, onToggleCountClosedStats, loadAllClosed = false, onToggleLoadAllClosed = null }, cx) {
+  render({ queue, selectedId, onSelectItem, onOpenEpic = null, actions, onOpenDialog, showEphemeral = true, onToggleShowEphemeral, showDeferred = true, onToggleShowDeferred, projects = [], projectFilter = "all", onSelectProjectFilter, countClosedStats = true, onToggleCountClosedStats, loadAllClosed = false, onToggleLoadAllClosed = null, palette = null, density = "default", fonts = null, tabsCtrl = null, onChangeDensity = null }, cx) {
     void cx;
-    const t = theme();
+    const t = palette || theme();
+    const d = DENSITY_TOKENS[density] || DENSITY_TOKENS.default;
+    const laneW = d.laneWidth;
+    const innerWidth = laneW - 2;
+    const PathBuilder = gpuiKit.PathBuilder;
+    const Background = gpuiKit.Background;
+    const hostWin = globalThis.window;
+    const canPaintRail = Boolean(PathBuilder && Background && typeof hostWin?.paint_path === "function");
     const { columns: cols, visibleAll, itemsByKeyByCol } = this.getFilteredColumns(queue, {
       showEphemeral,
       showDeferred,
@@ -1581,8 +1759,14 @@ export class BoardController {
       const listItems = cols[col.key] || [];
       const accent = columnAccent(col.key, t);
       const virtual = shouldVirtualizeColumn(col.key, listItems.length);
+      const isAction = col.key === "action";
+      const isRunning = col.key === "running";
+      const hazardPath =
+        canPaintRail && isAction ? buildTopRailPath(PathBuilder, innerWidth, 13, 3) : null;
+      const runningPath =
+        canPaintRail && isRunning ? buildTopRailPath(PathBuilder, innerWidth, 13, 2) : null;
       const runningLimit =
-        this.mode !== "beads" && col.key === "running"
+        this.mode !== "beads" && isRunning
           ? formatRunningLimitMeta(queue?.envs || [], {
               envFilter: this.envFilter,
               projectFilter,
@@ -1597,111 +1781,176 @@ export class BoardController {
             ? `${listItems.length}+`
             : String(listItems.length);
 
-      return v_flex()
+      return div()
         .id(`col-${this.mode}-${col.key}`)
-        .flex_1()
-        .min_w(300)
+        .flex_none()
+        .w(laneW)
         .h_full()
         .min_h(0)
-        .rounded(8)
-        .bg(t.canvas || t.chrome)
-        .border_1()
-        .border_color(t.border)
-        .overflow_hidden()
+        .rounded(14)
+        .bg(isAction && listItems.length > 0 ? (t.dangerBorder || t.border) : t.border)
+        .p(1)
         .child(
-          h_flex()
-            .h(36)
-            .flex_none()
-            .px(10)
-            .items_center()
-            .justify_between()
-            .border_b(1)
-            .border_color(t.border)
-            .child(
-              h_flex()
-                .gap(6)
-                .items_center()
-                .child(div().size(7).rounded(4).bg(accent))
-                .child(div().text_size(12).font_semibold().text_color(t.foreground).child(col.label)),
+          v_flex()
+            .relative()
+            .size_full()
+            .min_h(0)
+            .rounded(13)
+            .bg(t.bgSubtle || t.canvas || t.chrome)
+            .overflow_hidden()
+            .when(Boolean(hazardPath), (el) =>
+              el.child(
+                div()
+                  .relative()
+                  .h(3)
+                  .w(innerWidth)
+                  .flex_none()
+                  .child(
+                    hostWin
+                      .paint_path(hazardPath, Background.solid(t.hazardB || t.bgRecessed || t.raised))
+                      .absolute()
+                      .top(0)
+                      .left(0)
+                      .w(innerWidth)
+                      .h(3),
+                  )
+                  .child(
+                    hostWin
+                      .paint_path(hazardPath, Background.pattern_slash(t.hazardA || t.danger || t.blocked, 5, 10))
+                      .absolute()
+                      .top(0)
+                      .left(0)
+                      .w(innerWidth)
+                      .h(3),
+                  ),
+              ),
+            )
+            .when(Boolean(runningPath), (el) =>
+              el.child(
+                div()
+                  .relative()
+                  .h(2)
+                  .w(innerWidth)
+                  .flex_none()
+                  .child(
+                    hostWin
+                      .paint_path(runningPath, Background.solid(t.info || t.working || t.accent).opacity(0.85))
+                      .absolute()
+                      .top(0)
+                      .left(0)
+                      .w(innerWidth)
+                      .h(2),
+                  ),
+              ),
             )
             .child(
               h_flex()
-                .gap(5)
+                .h(36)
+                .flex_none()
+                .px(d.lanePad)
                 .items_center()
-                .when(Boolean(runningLimit), (el) =>
-                  el.child(
-                    div()
-                      .id(`col-limit-${this.mode}-${col.key}`)
-                      .px(6)
-                      .py(1)
-                      .rounded(5)
-                      .bg(runningLimit.atCapacity ? (t.blocked || t.ansi3) + "22" : t.background)
-                      .border_1()
-                      .border_color(runningLimit.atCapacity ? (t.blocked || t.ansi3) + "55" : t.border)
-                      .text_size(10.5)
-                      .text_color(runningLimit.atCapacity ? (t.blocked || t.ansi3) : t.dim)
-                      .tooltip(runningLimit.tooltip)
-                      .child(runningLimit.text),
-                  ),
-                )
-                .when(hasOmittedClosed && typeof onToggleLoadAllClosed === "function", (el) =>
-                  el.child(
-                    miniBtn(`col-load-all-closed-${this.mode}`, "Load all", {
-                      bg: t.raised,
-                      fg: t.accent,
-                      border: t.border,
-                      onClick: (_e, clickCx) => onToggleLoadAllClosed(true, clickCx),
-                    }),
-                  ),
-                )
-                .when(isClosedCol && loadAllClosed && typeof onToggleLoadAllClosed === "function", (el) =>
-                  el.child(
-                    miniBtn(`col-recent-closed-${this.mode}`, "Recent", {
-                      bg: t.raised,
-                      fg: t.muted,
-                      border: t.border,
-                      onClick: (_e, clickCx) => onToggleLoadAllClosed(false, clickCx),
-                    }),
-                  ),
+                .justify_between()
+                .rounded_t(13)
+                .border_b(1)
+                .border_color(t.borderSubtle || t.border)
+                .child(
+                  h_flex()
+                    .gap(6)
+                    .items_center()
+                    .child(div().size(7).rounded_full().bg(accent))
+                    .child(
+                      div()
+                        .text_size(12)
+                        .font_semibold()
+                        .text_color(t.ink || t.foreground)
+                        .child(col.label),
+                    ),
                 )
                 .child(
-                  div()
-                    .px(6)
-                    .py(1)
-                    .rounded(5)
-                    .bg(t.raised)
-                    .text_size(11)
-                    .text_color(t.muted)
-                    .when(hasOmittedClosed, (el) =>
-                      el.tooltip("Showing recent closed items. Click Load all to view full history."),
+                  h_flex()
+                    .gap(5)
+                    .items_center()
+                    .when(Boolean(runningLimit), (el) =>
+                      el.child(
+                        div()
+                          .id(`col-limit-${this.mode}-${col.key}`)
+                          .px(6)
+                          .py(1)
+                          .rounded_full()
+                          .bg(runningLimit.atCapacity ? (t.warningSoft || (t.blocked || t.ansi3) + "22") : (t.bgSurface || t.background))
+                          .border_1()
+                          .border_color(runningLimit.atCapacity ? (t.warningBorder || (t.blocked || t.ansi3) + "55") : t.border)
+                          .when(Boolean(fonts?.mono), (inner) => inner.font_family(fonts.mono))
+                          .text_size(10.5)
+                          .text_color(runningLimit.atCapacity ? (t.warningInk || t.blocked || t.ansi3) : (t.inkFaint || t.dim))
+                          .tooltip(runningLimit.tooltip)
+                          .child(runningLimit.text),
+                      ),
                     )
-                    .child(closedCountText),
+                    .when(hasOmittedClosed && typeof onToggleLoadAllClosed === "function", (el) =>
+                      el.child(
+                        miniBtn(`col-load-all-closed-${this.mode}`, "Load all", {
+                          bg: t.bgSurface || t.raised,
+                          fg: t.accentInk || t.accent,
+                          border: t.border,
+                          onClick: (_e, clickCx) => onToggleLoadAllClosed(true, clickCx),
+                        }),
+                      ),
+                    )
+                    .when(isClosedCol && loadAllClosed && typeof onToggleLoadAllClosed === "function", (el) =>
+                      el.child(
+                        miniBtn(`col-recent-closed-${this.mode}`, "Recent", {
+                          bg: t.bgSurface || t.raised,
+                          fg: t.inkMuted || t.muted,
+                          border: t.border,
+                          onClick: (_e, clickCx) => onToggleLoadAllClosed(false, clickCx),
+                        }),
+                      ),
+                    )
+                    .child(
+                      div()
+                        .px(6)
+                        .py(1)
+                        .rounded_full()
+                        .bg(t.bgSurface || t.raised)
+                        .border_1()
+                        .border_color(t.borderSubtle || t.border)
+                        .when(Boolean(fonts?.mono), (inner) => inner.font_family(fonts.mono))
+                        .text_size(10.5)
+                        .text_color(t.inkMuted || t.muted)
+                        .when(hasOmittedClosed, (el) =>
+                          el.tooltip("Showing recent closed items. Click Load all to view full history."),
+                        )
+                        .child(closedCountText),
+                    ),
                 ),
+            )
+            .child(
+              virtual
+                ? this.renderVirtualizedColumnBody(
+                    col,
+                    listItems,
+                    {
+                      selectedId,
+                      onSelectItem,
+                      itemsByKey: itemsByKeyByCol.get(col.key) ?? new Map(),
+                      density,
+                      fonts,
+                    },
+                    t,
+                  )
+                : this.renderActiveColumnBody(
+                    col,
+                    listItems,
+                    { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog, density, fonts },
+                    t,
+                  ),
             ),
-        )
-        .child(
-          virtual
-            ? this.renderVirtualizedColumnBody(
-                col,
-                listItems,
-                {
-                  selectedId,
-                  onSelectItem,
-                  itemsByKey: itemsByKeyByCol.get(col.key) ?? new Map(),
-                },
-                t,
-              )
-            : this.renderActiveColumnBody(
-                col,
-                listItems,
-                { selectedId, onSelectItem, onOpenEpic, actions, onOpenDialog },
-                t,
-              ),
         );
     });
 
     this._lastVisible = visibleAll;
-    const minContentW = boardColumns.length * 300 + (boardColumns.length - 1) * 10 + 20;
+    const minContentW = boardColumns.length * laneW + (boardColumns.length - 1) * 10 + 24;
     const zoom = Number(settings()?.zoom) || 1;
     if (this._viewportRawW > 0) this.viewportW = this._viewportRawW / zoom;
     this._minContentW = minContentW;
@@ -1712,7 +1961,8 @@ export class BoardController {
     return v_flex()
       .size_full()
       .min_h(0)
-      .child(this.renderFilterBar(queue, t, { showEphemeral, onToggleShowEphemeral, showDeferred, onToggleShowDeferred, projects, projectFilter, onSelectProjectFilter, countClosedStats, onToggleCountClosedStats }))
+      .bg(t.bg || t.background)
+      .child(this.renderFilterBar(queue, t, { showEphemeral, onToggleShowEphemeral, showDeferred, onToggleShowDeferred, projects, projectFilter, onSelectProjectFilter, countClosedStats, onToggleCountClosedStats, density, fonts, tabsCtrl, onChangeDensity }))
       .when(Boolean(queue && !queue.bdAvailable && queue.bdError), (el) =>
         el.child(
           h_flex()
@@ -1720,11 +1970,11 @@ export class BoardController {
             .py(6)
             .gap(8)
             .items_center()
-            .bg((t.blocked || t.ansi1) + "1c")
+            .bg(t.dangerSoft || (t.blocked || t.ansi1) + "1c")
             .border_b(1)
             .border_color(t.border)
             .text_size(11.5)
-            .text_color(t.blocked || t.ansi1)
+            .text_color(t.dangerInk || t.blocked || t.ansi1)
             .child(`bd unavailable: ${queue.bdError}`),
         ),
       )
@@ -1750,7 +2000,7 @@ export class BoardController {
               .when(this.viewportW > 0, (el) => el.w(trackW))
               .when(!(this.viewportW > 0), (el) => el.w_full().min_w(minContentW))
               .ml(-Math.round(this.scrollX))
-              .p(10)
+              .p(12)
               .gap(10)
               .children(colViews),
           ),

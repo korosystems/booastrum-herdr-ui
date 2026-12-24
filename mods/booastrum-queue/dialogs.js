@@ -13,7 +13,13 @@ import {
   Textarea,
   TextareaState,
 } from "gpui-base";
+import * as herdrApi from "herdr";
 import { closeOverlay, focused, home, panes, pickFolder, props, setShared, spaces, theme } from "herdr";
+import {
+  readSavedThemePref,
+  resolveFontStack,
+  resolveToneNotePalette,
+} from "./tonenote_tokens.js";
 import { createActions } from "./actions.js";
 import {
   clearActiveProjectMirror,
@@ -76,6 +82,7 @@ export class DialogController {
     };
     this.p = p;
     this.dialogType = p.dialogType ?? "enqueue";
+    this.themePref = typeof p.themePref === "string" && p.themePref.trim() ? p.themePref.trim() : null;
     this.ctx = p.ctx ?? {};
     this.item = p.item ?? null;
     this.formulas = Array.isArray(p.formulas) ? p.formulas : [];
@@ -1793,7 +1800,18 @@ export class DialogController {
   }
 
   render(_cx) {
-    const t = theme();
+    let t = theme();
+    let uiFont = null;
+    try {
+      t = resolveToneNotePalette(
+        this.themePref || readSavedThemePref("auto"),
+        globalThis.window?.appearance?.() || "",
+        t?.background || "",
+      );
+      uiFont = resolveFontStack(herdrApi.fonts?.() || []).ui;
+    } catch {
+      t = theme();
+    }
     const ct = this.cleanTarget();
     const cleanLabel = ct.taskId ? (ct.stepId ? `${ct.taskId}/${ct.stepId}` : String(ct.taskId)) : null;
     const titles = {
@@ -1841,6 +1859,7 @@ export class DialogController {
       .gap(14)
       .bg(t.popover)
       .text_color(t.foreground)
+      .when(Boolean(uiFont), (el) => el.font_family(uiFont))
       .text_size(13)
       // Title bar
       .child(

@@ -1,8 +1,12 @@
-import { div, svg } from "gpui-kit";
+import * as gpuiKit from "gpui-kit";
 import { v_flex, h_flex, Button, TextView, ScrollHandle, Scrollbar } from "gpui-base";
 import { hc, theme, settings, notify } from "herdr";
 import { formatDispatchModel, isDeferredItem } from "./store.js";
+import { stepToneColor } from "./tonenote_tokens.js";
+import { buildTopRailPath } from "./rounded_paths.js";
 
+const { div, svg } = gpuiKit;
+export const DRAWER_WIDTH = 448;
 const I = (name) => `mods/booastrum-queue/icons/${name}.svg`;
 const alpha = (c, aa) => (typeof c === "string" && c.length === 7 ? c + aa : c);
 
@@ -99,8 +103,80 @@ function escapeHtml(text) {
 
 // Renders text verbatim (no Markdown parsing, so command args, paths and `[...]`
 // survive) inside a selectable TextView so it can be drag-selected and copied.
-function selectableText(id, text) {
-  return TextView.html(id, `<span>${escapeHtml(text)}</span>`).selectable(true);
+function selectableText(id, text, color = null) {
+  const el = TextView.html(id, `<span>${escapeHtml(text)}</span>`).selectable(true);
+  return color && typeof el.text_color === "function" ? el.text_color(color) : el;
+}
+
+function styledMarkdown(id, text, color = null) {
+  const el = TextView.markdown(id, text).selectable(true);
+  return color && typeof el.text_color === "function" ? el.text_color(color) : el;
+}
+
+export function computeFloatingDrawerWidth(paneWidth) {
+  const w = Number(paneWidth);
+  if (!Number.isFinite(w) || w <= 0 || w >= 1000) return DRAWER_WIDTH;
+  if (w >= 680) return Math.min(420, Math.floor(w * 0.56));
+  return Math.max(280, Math.min(400, Math.floor(w - 24)));
+}
+
+function wrapFloatingDrawer(t, isOpen, content, drawerWidth = DRAWER_WIDTH) {
+  if (!isOpen) return div().id("detail-drawer-anchor").absolute().top(8).bottom(8).right(0).w(0);
+  const PathBuilder = gpuiKit.PathBuilder;
+  const hostWin = globalThis.window;
+  const canPaint = typeof hostWin?.paint_path === "function";
+  const innerWidth = drawerWidth - 2;
+  const topRail =
+    PathBuilder && canPaint
+      ? buildTopRailPath(PathBuilder, innerWidth, 13, 2)
+      : null;
+
+  // Render at final geometry with full opacity (no stalled spring/transition when
+  // Herdr window is unfocused) so Close button and opaque surface are always crisp.
+  const shell = div()
+    .id("detail-drawer-shell")
+    .absolute()
+    .top(0)
+    .bottom(0)
+    .w(drawerWidth)
+    .left(-(drawerWidth + 8))
+    .opacity(1)
+    .rounded(14)
+    .bg(t.borderStrong || t.border)
+    .p(1)
+    .when(t.mode === "light", (el) => (typeof el.shadow_lg === "function" ? el.shadow_lg() : el))
+    .when(t.mode === "dark", (el) => (typeof el.shadow_xl === "function" ? el.shadow_xl() : el))
+    .on_mouse_down("left", (_e, cx) => cx?.stop_propagation?.())
+    .child(
+      v_flex()
+        .relative()
+        .size_full()
+        .min_h(0)
+        .rounded(13)
+        .overflow_hidden()
+        .bg(t.bgElevated || t.surface)
+        .child(content)
+        .when(Boolean(topRail), (el) =>
+          el.child(
+            hostWin
+              .paint_path(topRail, t.m3Orange || t.accent)
+              .absolute()
+              .top(0)
+              .left(0)
+              .w(innerWidth)
+              .h(2),
+          ),
+        ),
+    );
+
+  return div()
+    .id("detail-drawer-anchor")
+    .absolute()
+    .top(8)
+    .bottom(8)
+    .right(0)
+    .w(0)
+    .child(shell);
 }
 
 function copyBtn(t, id, text) {
@@ -316,9 +392,15 @@ export class InspectorController {
     this.hcError = null;
   }
 
-  render({ item, detail, beadDetail, detailLoading, detailError, actions, ctx, queue = null, activeTab = "beads", onOpenDialog, onClose, onRefreshDetail, onSelectItem = null, onOpenEpic = null }, cx) {
-    const t = theme();
+  render({ item, detail, beadDetail, detailLoading, detailError, actions, ctx, queue = null, activeTab = "beads", onOpenDialog, onClose, onRefreshDetail, onSelectItem = null, onOpenEpic = null, palette = null, fonts = null, open = null, drawerWidth = null, paneWidth = null }, cx) {
+    const useFloating = Boolean(palette);
+    const isOpen = open === null ? Boolean(item) : Boolean(open && item);
+    const resolvedDrawerW = drawerWidth || computeFloatingDrawerWidth(paneWidth);
+    const t = palette || theme();
     if (!item) {
+      if (useFloating) {
+        return wrapFloatingDrawer(t, false, null, resolvedDrawerW);
+      }
       return v_flex()
         .id("inspector-empty")
         .size_full()
@@ -385,7 +467,7 @@ export class InspectorController {
     const showTaskSummary = Boolean(taskSummary) && !notesHasStructuredSummary;
     const busy = actions?.isBusy ? actions.isBusy() : false;
     const routeCtx = item?.projectCtx || ctx || null;
-    const monoFont = settings()?.font_family ?? "JetBrains Mono";
+    const monoFont = fonts?.mono || settings()?.font_family || "JetBrains Mono";
     const resolvedMachine =
       item.machine ||
       item.resolvedEnv?.machine ||
@@ -586,14 +668,14 @@ export class InspectorController {
     }
     if (link) metaRows.push(["Link", link]);
 
-    return v_flex()
+    const drawerBody = v_flex()
       .id("inspector-drawer")
       .size_full()
       .min_h(0)
-      .bg(t.surface)
-      .border_l(1)
-      .border_color(t.border)
-      .text_color(t.foreground)
+      .bg(useFloating ? (t.bgElevated || t.surface) : t.surface)
+      .when(!useFloating, (el) => el.border_l(1).border_color(t.border))
+      .when(useFloating, (el) => el.rounded(13))
+      .text_color(t.ink || t.foreground)
       .text_size(12.5)
       // Fixed Header Bar
       .child(
@@ -601,9 +683,10 @@ export class InspectorController {
           .flex_none()
           .p(14)
           .gap(8)
+          .when(useFloating, (el) => el.pt(16).rounded_t(13).bg(t.bgElevated || t.chrome))
+          .when(!useFloating, (el) => el.bg(t.chrome))
           .border_b(1)
           .border_color(t.border)
-          .bg(t.chrome)
           .child(
             h_flex()
               .items_center()
@@ -684,21 +767,47 @@ export class InspectorController {
                   )
                   .when(Boolean(onClose), (el) =>
                     el.child(
-                      Button.new("insp-close")
-                        .size(24)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(5)
-                        .hover((s) => s.bg(t.hover))
-                        .tooltip("Close inspector")
-                        .on_click((_e, cx) => onClose(cx))
-                        .child(svg(I("close")).size(13).text_color(t.muted)),
+                      useFloating
+                        ? Button.new("insp-close")
+                            .h(24)
+                            .px(8)
+                            .flex()
+                            .items_center()
+                            .gap(4)
+                            .rounded(6)
+                            .bg(t.bgSurface || t.raised)
+                            .border_1()
+                            .border_color(t.borderStrong || t.border)
+                            .text_size(11)
+                            .font_medium()
+                            .text_color(t.inkSecondary || t.foreground)
+                            .hover((s) => s.bg(t.bgHover || t.hover).border_color(t.borderHover || t.border))
+                            .tooltip("Close drawer (Esc)")
+                            .on_click((_e, cx) => onClose(cx))
+                            .child(svg(I("close")).size(11).text_color(t.inkSecondary || t.muted))
+                            .child("Close")
+                        : Button.new("insp-close")
+                            .size(24)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(5)
+                            .hover((s) => s.bg(t.hover))
+                            .tooltip("Close inspector")
+                            .on_click((_e, cx) => onClose(cx))
+                            .child(svg(I("close")).size(13).text_color(t.muted)),
                     ),
                   ),
               ),
           )
-          .child(div().text_size(14.5).font_semibold().line_height("20px").text_color(t.foreground).child(selectableText(`insp-title-${item.id}`, item.title || item.id)))
+          .child(
+            div()
+              .text_size(14.5)
+              .font_semibold()
+              .line_height("20px")
+              .text_color(t.ink || t.foreground)
+              .child(selectableText(`insp-title-${item.id}`, item.title || item.id, t.ink || t.foreground)),
+          )
           .when((item.labels ?? []).length > 0, (el) =>
             el.child(
               h_flex()
@@ -883,7 +992,7 @@ export class InspectorController {
                               .text_size(11.5)
                               .font_family(monoFont)
                               .text_color(t.foreground)
-                              .child(selectableText(`insp-meta-${item.id}-${String(k).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, String(v))),
+                              .child(selectableText(`insp-meta-${item.id}-${String(k).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, String(v), t.ink || t.foreground)),
                           ),
                       ),
                     ),
@@ -983,7 +1092,7 @@ export class InspectorController {
                     .border_color(alpha(t.ansi1, "44"))
                     .text_size(11.5)
                     .text_color(t.ansi1)
-                    .child(selectableText(`insp-detail-error-${item.id}`, `Detail error: ${detailError}`)),
+                    .child(selectableText(`insp-detail-error-${item.id}`, `Detail error: ${detailError}`, t.dangerInk || t.ansi1)),
                 ),
               )
               // Detail loading indicator (when brief snapshot omitted text fields)
@@ -1024,8 +1133,8 @@ export class InspectorController {
                         .border_1()
                         .border_color(alpha(t.accent, "55"))
                         .text_size(12.5)
-                        .text_color(t.foreground)
-                        .child(TextView.markdown(`insp-summary-${item.id}`, taskSummary).selectable(true)),
+                        .text_color(t.ink || t.foreground)
+                        .child(styledMarkdown(`insp-summary-${item.id}`, taskSummary, t.ink || t.foreground)),
                     ),
                 ),
               )
@@ -1039,12 +1148,12 @@ export class InspectorController {
                       div()
                         .p(10)
                         .rounded(8)
-                        .bg(t.background)
+                        .bg(t.bgSurface || t.background)
                         .border_1()
                         .border_color(t.border)
                         .text_size(12.5)
-                        .text_color(t.foreground)
-                        .child(TextView.markdown(`insp-body-${item.id}`, bodyText).selectable(true)),
+                        .text_color(t.ink || t.foreground)
+                        .child(styledMarkdown(`insp-body-${item.id}`, bodyText, t.ink || t.foreground)),
                     ),
                 ),
               )
@@ -1058,12 +1167,12 @@ export class InspectorController {
                       div()
                         .p(10)
                         .rounded(8)
-                        .bg(t.background)
+                        .bg(t.bgSurface || t.background)
                         .border_1()
                         .border_color(t.border)
                         .text_size(12.5)
-                        .text_color(t.foreground)
-                        .child(TextView.markdown(`insp-ac-${item.id}`, acText).selectable(true)),
+                        .text_color(t.ink || t.foreground)
+                        .child(styledMarkdown(`insp-ac-${item.id}`, acText, t.ink || t.foreground)),
                     ),
                 ),
               )
@@ -1079,12 +1188,12 @@ export class InspectorController {
                       div()
                         .p(10)
                         .rounded(8)
-                        .bg(t.background)
+                        .bg(t.bgSurface || t.background)
                         .border_1()
                         .border_color(t.border)
                         .text_size(12)
-                        .text_color(t.foreground)
-                        .child(TextView.markdown(`insp-reply-${item.id}`, String(reply)).selectable(true)),
+                        .text_color(t.ink || t.foreground)
+                        .child(styledMarkdown(`insp-reply-${item.id}`, String(reply), t.ink || t.foreground)),
                     ),
                 ),
               )
@@ -1107,8 +1216,8 @@ export class InspectorController {
                           .border_1()
                           .border_color(alpha(t.done, "44"))
                           .text_size(12)
-                          .text_color(t.foreground)
-                          .child(selectableText(`insp-close-reason-${item.id}`, `Close reason: ${closeReason}`)),
+                          .text_color(t.ink || t.foreground)
+                          .child(selectableText(`insp-close-reason-${item.id}`, `Close reason: ${closeReason}`, t.ink || t.foreground)),
                       ),
                     )
                     .when(Boolean(displayNotes.trim()), (c) =>
@@ -1116,12 +1225,12 @@ export class InspectorController {
                         div()
                           .p(10)
                           .rounded(8)
-                          .bg(t.background)
+                          .bg(t.bgSurface || t.background)
                           .border_1()
                           .border_color(t.border)
                           .text_size(12)
-                          .text_color(t.foreground)
-                          .child(TextView.markdown(`insp-notes-${item.id}`, displayNotes).selectable(true)),
+                          .text_color(t.ink || t.foreground)
+                          .child(styledMarkdown(`insp-notes-${item.id}`, displayNotes, t.ink || t.foreground)),
                       ),
                     ),
                 ),
@@ -1131,6 +1240,8 @@ export class InspectorController {
           )
           .child(Scrollbar.vertical("inspector-scroll").absolute().inset_0()),
       );
+
+    return useFloating ? wrapFloatingDrawer(t, isOpen, drawerBody, resolvedDrawerW) : drawerBody;
   }
 
   renderSteps(t, steps, detailLinks, monoFont, itemId = "item") {
@@ -1155,14 +1266,33 @@ export class InspectorController {
           const stepCol = statusColor(s.status, t);
           const isExpanded = this.expandedStep === stepId;
 
+          const statusKey = String(s.status ?? "pending").toLowerCase();
+          const stepTone = stepToneColor(statusKey, t);
+          const isPending = statusKey === "pending";
+          const useToneNoteStep = Boolean(t.bgSurface);
+
           return v_flex()
             .id(`insp-step-${stepId}`)
+            .relative()
             .p(10)
+            .when(useToneNoteStep, (el) => el.pl(12))
             .gap(5)
-            .rounded(8)
-            .bg(t.background)
+            .rounded(10)
+            .bg(t.bgSurface || t.background)
             .border_1()
             .border_color(s.status === "running" ? alpha(t.working, "66") : s.status === "failed" ? alpha(t.ansi1, "66") : t.border)
+            .when(useToneNoteStep, (el) =>
+              el.child(
+                div()
+                  .absolute()
+                  .top(7)
+                  .bottom(7)
+                  .left(2)
+                  .w(3)
+                  .rounded_full()
+                  .bg(stepTone),
+              ),
+            )
             .child(
               h_flex()
                 .items_center()
@@ -1172,9 +1302,26 @@ export class InspectorController {
                   h_flex()
                     .items_center()
                     .gap(6)
-                    .child(div().font_semibold().text_size(12.5).text_color(t.foreground).child(stepId))
-                    .child(badge(t, s.kind ?? "work", t.dim))
-                    .child(badge(t, s.status ?? "pending", stepCol)),
+                    .child(div().font_semibold().text_size(12.5).text_color(t.ink || t.foreground).child(stepId))
+                    .child(badge(t, s.kind ?? "work", t.inkFaint || t.dim))
+                    .when(isPending && useToneNoteStep, (el) =>
+                      el.child(
+                        div()
+                          .px(6)
+                          .py(1)
+                          .rounded_full()
+                          .bg(t.chipBg || t.raised)
+                          .border_1()
+                          .border_color(t.borderStrong || t.border)
+                          .text_size(10.5)
+                          .font_medium()
+                          .text_color(t.inkSecondary || t.muted)
+                          .child(s.status ?? "pending"),
+                      ),
+                    )
+                    .when(!(isPending && useToneNoteStep), (el) =>
+                      el.child(badge(t, s.status ?? "pending", stepCol)),
+                    ),
                 )
                 .child(
                   h_flex()
@@ -1197,7 +1344,11 @@ export class InspectorController {
                             this.expandedStep = isExpanded ? null : stepId;
                             cx.notify();
                           })
-                          .child(isExpanded ? "Hide attempts" : `${attempts.length} attempts`),
+                          .child(
+                            isExpanded
+                              ? "Hide attempts"
+                              : `${attempts.length} ${attempts.length === 1 ? "attempt" : "attempts"}`,
+                          ),
                       ),
                     ),
                 ),
@@ -1221,22 +1372,23 @@ export class InspectorController {
                   .font_family(monoFont)
                   .text_color(t.dim)
                   .when(Boolean(curModel), (c) =>
-                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-model`, `model: ${curModel}`)),
+                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-model`, `model: ${curModel}`, t.inkFaint || t.dim)),
                   )
                   .when(Boolean(curHandle), (c) =>
-                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-terminal`, `terminal: ${curHandle}`)),
+                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-terminal`, `terminal: ${curHandle}`, t.inkFaint || t.dim)),
                   )
                   .when(Boolean(cur?.branch), (c) =>
-                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-branch`, `branch: ${cur.branch}`)),
+                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-branch`, `branch: ${cur.branch}`, t.inkFaint || t.dim)),
                   )
                   .when(Boolean(cur?.worktree), (c) =>
-                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-worktree`, `worktree: ${cur.worktree}`)),
+                    c.child(selectableText(`insp-step-meta-${itemId}-${stepId}-worktree`, `worktree: ${cur.worktree}`, t.inkFaint || t.dim)),
                   )
                   .when(Boolean(cur?.effective_link || cur?.link || detailLinks?.[stepId]), (c) =>
                     c.child(
                       selectableText(
                         `insp-step-meta-${itemId}-${stepId}-link`,
                         `link: ${cur?.effective_link || cur?.link || detailLinks?.[stepId]}`,
+                        t.inkFaint || t.dim,
                       ),
                     ),
                   ),
@@ -1256,8 +1408,8 @@ export class InspectorController {
                       .border_1()
                       .border_color(alpha(t.accent, "44"))
                       .text_size(11.5)
-                      .text_color(t.foreground)
-                      .child(TextView.markdown(`insp-step-summary-${itemId}-${stepId}`, curSummary).selectable(true)),
+                      .text_color(t.ink || t.foreground)
+                      .child(styledMarkdown(`insp-step-summary-${itemId}-${stepId}`, curSummary, t.ink || t.foreground)),
                   ),
               ),
             )
@@ -1266,7 +1418,7 @@ export class InspectorController {
                 div()
                   .p(7)
                   .rounded(6)
-                  .bg(t.raised)
+                  .bg(t.bgRecessed || t.raised)
                   .child(
                     h_flex()
                       .items_start()
@@ -1277,8 +1429,14 @@ export class InspectorController {
                           .flex_1()
                           .min_w(0)
                           .text_size(11.5)
-                          .text_color(s.status === "failed" ? t.ansi1 : t.muted)
-                          .child(selectableText(`insp-step-detail-${itemId}-${stepId}`, String(s.detail))),
+                          .text_color(s.status === "failed" ? (t.dangerInk || t.ansi1) : (t.inkMuted || t.muted))
+                          .child(
+                            selectableText(
+                              `insp-step-detail-${itemId}-${stepId}`,
+                              String(s.detail),
+                              s.status === "failed" ? (t.dangerInk || t.ansi1) : (t.inkMuted || t.muted),
+                            ),
+                          ),
                       )
                       .child(copyBtn(t, `insp-step-detail-copy-${itemId}-${stepId}`, String(s.detail))),
                   ),
@@ -1314,6 +1472,7 @@ export class InspectorController {
                                 selectableText(
                                   `insp-att-${itemId}-${stepId}-${ai}-model`,
                                   `model: ${formatDispatchModel(a.provider, a.model)}`,
+                                  t.inkFaint || t.dim,
                                 ),
                               ),
                           ),
@@ -1327,6 +1486,7 @@ export class InspectorController {
                                 selectableText(
                                   `insp-att-${itemId}-${stepId}-${ai}-handle`,
                                   `handle: ${a.hc_address || a.thread_id}`,
+                                  t.inkFaint || t.dim,
                                 ),
                               ),
                           ),
@@ -1335,7 +1495,7 @@ export class InspectorController {
                           c.child(
                             div()
                               .text_color(t.ansi1)
-                              .child(selectableText(`insp-att-${itemId}-${stepId}-${ai}-error`, String(a.error))),
+                              .child(selectableText(`insp-att-${itemId}-${stepId}-${ai}-error`, String(a.error), t.dangerInk || t.ansi1)),
                           ),
                         )
                         .when(Boolean(a.summary && String(a.summary).trim()), (c) =>
@@ -1350,12 +1510,13 @@ export class InspectorController {
                                   .border_1()
                                   .border_color(alpha(t.accent, "44"))
                                   .text_size(11)
-                                  .text_color(t.foreground)
+                                  .text_color(t.ink || t.foreground)
                                   .child(
-                                    TextView.markdown(
+                                    styledMarkdown(
                                       `insp-att-${itemId}-${stepId}-${ai}-summary`,
                                       String(a.summary),
-                                    ).selectable(true),
+                                      t.ink || t.foreground,
+                                    ),
                                   ),
                               ),
                           ),
@@ -1369,6 +1530,7 @@ export class InspectorController {
                                 selectableText(
                                   `insp-att-${itemId}-${stepId}-${ai}-reply`,
                                   String(a.reply).slice(0, 280),
+                                  t.inkMuted || t.muted,
                                 ),
                               ),
                           ),
@@ -1449,10 +1611,10 @@ export class InspectorController {
           div()
             .relative()
             .h(210)
-            .rounded(8)
+            .rounded(10)
             .border_1()
-            .border_color(t.border)
-            .bg(t.background)
+            .border_color(t.terminalBorder || t.border)
+            .bg(t.terminalBg || t.background)
             .child(
               v_flex()
                 .id("insp-hc-tail-scroll")
@@ -1463,12 +1625,12 @@ export class InspectorController {
                 .font_family(monoFont)
                 .text_size(11)
                 .line_height("15px")
-                .when(this.hcLoading && !this.hcTail, (c) => c.child(div().text_color(t.dim).child(`Reading ${hcAddress}…`)))
+                .when(this.hcLoading && !this.hcTail, (c) => c.child(div().text_color(t.terminalMuted || t.dim).child(`Reading ${hcAddress}…`)))
                 .when(Boolean(this.hcError), (c) =>
-                  c.child(selectableText(`insp-hc-error-${item.id}`, String(this.hcError))),
+                  c.child(selectableText(`insp-hc-error-${item.id}`, String(this.hcError), t.danger || t.ansi1)),
                 )
                 .when(Boolean(this.hcTail && !this.hcError), (c) =>
-                  c.child(selectableText(`insp-hc-tail-${item.id}`, String(this.hcTail))),
+                  c.child(selectableText(`insp-hc-tail-${item.id}`, String(this.hcTail), t.terminalInk || t.foreground)),
                 ),
             )
             .child(Scrollbar.vertical("insp-hc-tail-scroll").absolute().inset_0()),
@@ -1518,6 +1680,7 @@ export class InspectorController {
                     selectableText(
                       `insp-ev-detail-${itemId}-${idx}-${ev.id ?? "event"}`,
                       String(ev.detail || ev.message),
+                      t.inkMuted || t.muted,
                     ),
                   ),
                 );

@@ -436,9 +436,11 @@ export class DepsController {
     return data;
   }
 
-  render({ queue, snapshot, mode = "deps", onSelectItem, selectedId, showEphemeral = true, onToggleShowEphemeral, showDeferred = true, onToggleShowDeferred, projects = [], projectFilter = "all", onSelectProjectFilter, countClosedStats = true, onToggleCountClosedStats }, cx) {
-    const t = theme();
-    const monoFont = settings()?.font_family ?? "JetBrains Mono";
+  render({ queue, snapshot, mode = "deps", onSelectItem, selectedId, showEphemeral = true, onToggleShowEphemeral, showDeferred = true, onToggleShowDeferred, projects = [], projectFilter = "all", onSelectProjectFilter, countClosedStats = true, onToggleCountClosedStats, palette = null, fonts = null, paneWidth = 1200 }, cx) {
+    const t = palette || theme();
+    const monoFont = fonts?.mono || settings()?.font_family || "JetBrains Mono";
+    const sidebarW = paneWidth < 760 ? 200 : 260;
+    const searchW = paneWidth < 680 ? 170 : 280;
     const multi = Array.isArray(projects) && projects.length > 1;
     const byProject = (list) =>
       !multi || projectFilter === "all"
@@ -463,7 +465,7 @@ export class DepsController {
       : null;
 
     if (mode === "mirror") {
-      return this.renderMirrorAndEvents(t, { queue, mirrors, events, onSelectItem, monoFont, multi, projectBar }, cx);
+      return this.renderMirrorAndEvents(t, { queue, mirrors, events, onSelectItem, monoFont, multi, projectBar, searchW }, cx);
     }
 
     const sidebarStats = this.getSidebarStats(queue, epics, items, projectFilter);
@@ -480,7 +482,7 @@ export class DepsController {
           .flex_1()
           .min_h(0)
           .gap(8)
-          .child(this.renderEpicSidebar(t, { queue, epics, items, monoFont, stats: sidebarStats, projects, projectFilter, selectedId, onSelectItem }))
+          .child(this.renderEpicSidebar(t, { queue, epics, items, monoFont, stats: sidebarStats, projects, projectFilter, selectedId, onSelectItem, sidebarW }))
           .child(this.renderWaveGraph(t, { queue, epics, items, onSelectItem, selectedId, monoFont, showEphemeral, onToggleShowEphemeral, showDeferred, onToggleShowDeferred, projects, projectFilter })),
       )
       .when(mirrors.length > 0, (el) =>
@@ -488,10 +490,10 @@ export class DepsController {
           v_flex()
             .flex_none()
             .max_h(190)
-            .rounded(8)
+            .rounded(12)
             .border_1()
             .border_color(t.border)
-            .bg(t.surface)
+            .bg(t.bgSurface || t.surface)
             .overflow_hidden()
             .child(this.renderMirrorTable(t, mirrors, monoFont, { multi })),
         ),
@@ -519,12 +521,12 @@ export class DepsController {
       .id(`deps-epic-${id}`)
       .p(9)
       .gap(5)
-      .rounded(7)
+      .rounded(10)
       .border_1()
-      .border_color(active ? t.accent : t.border)
-      .bg(active ? t.selected : t.background)
+      .border_color(active ? (t.accentBorder || t.accent) : t.border)
+      .bg(active ? (t.bgSelected || t.selected) : (t.bgElevated || t.background))
       .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
+      .hover((s) => s.bg(t.bgHover || t.hover).border_color(t.borderHover || t.border))
       .on_click((_e, cx) => {
         const epicItem = queue?.itemsById?.get(id) || ep;
         if (!active) {
@@ -580,7 +582,7 @@ export class DepsController {
     return out;
   }
 
-  renderEpicSidebar(t, { queue = null, epics, items, monoFont, stats = null, projects = [], projectFilter = "all", selectedId = null, onSelectItem = null }) {
+  renderEpicSidebar(t, { queue = null, epics, items, monoFont, stats = null, projects = [], projectFilter = "all", selectedId = null, onSelectItem = null, sidebarW = 260 }) {
     void projectFilter;
     const cachedStats = stats || this.getSidebarStats(null, epics, items);
     const { nonEpicCount, closedCount, visibleEpics } = cachedStats;
@@ -589,14 +591,14 @@ export class DepsController {
 
     return v_flex()
       .id("deps-epic-sidebar")
-      .w(260)
+      .w(sidebarW)
       .flex_none()
       .h_full()
       .min_h(0)
-      .rounded(8)
+      .rounded(12)
       .border_1()
       .border_color(t.border)
-      .bg(t.surface)
+      .bg(t.bgSurface || t.surface)
       .overflow_hidden()
       .child(
         h_flex()
@@ -605,9 +607,10 @@ export class DepsController {
           .px(12)
           .items_center()
           .justify_between()
+          .rounded_t(12)
           .border_b(1)
-          .border_color(t.border)
-          .bg(t.chrome)
+          .border_color(t.borderSubtle || t.border)
+          .bg(t.bgSubtle || t.chrome)
           .child(
             h_flex()
               .items_center()
@@ -721,9 +724,15 @@ export class DepsController {
         ProgressTrack.new()
           .w_full()
           .h(5)
-          .rounded(3)
-          .bg(t.border)
-          .child(ProgressIndicator.new().h_full().rounded(3).bg(clamped === 100 ? t.done : t.accent).w(`${clamped}%`)),
+          .rounded_full()
+          .bg(t.bgRecessed || t.border)
+          .child(
+            ProgressIndicator.new()
+              .h_full()
+              .rounded_full()
+              .bg(clamped === 100 ? (t.success || t.done) : (t.m3Orange || t.accent))
+              .w(`${clamped}%`),
+          ),
       );
   }
 
@@ -1218,10 +1227,10 @@ export class DepsController {
       .min_w(0)
       .h_full()
       .min_h(0)
-      .rounded(8)
+      .rounded(12)
       .border_1()
       .border_color(t.border)
-      .bg(t.surface)
+      .bg(t.bgSurface || t.surface)
       .overflow_hidden()
       // Header bar
       .child(
@@ -1232,9 +1241,10 @@ export class DepsController {
           .items_center()
           .justify_between()
           .gap(10)
+          .rounded_t(12)
           .border_b(1)
-          .border_color(t.border)
-          .bg(t.chrome)
+          .border_color(t.borderSubtle || t.border)
+          .bg(t.bgSubtle || t.chrome)
           .child(
             h_flex()
               .items_center()
@@ -1335,10 +1345,10 @@ export class DepsController {
                     .flex_none()
                     .h_full()
                     .min_h(0)
-                    .rounded(8)
+                    .rounded(12)
                     .border_1()
                     .border_color(t.border)
-                    .bg(t.canvas)
+                    .bg(t.bgRecessed || t.canvas)
                     .overflow_hidden()
                     .child(
                       h_flex()
@@ -1347,9 +1357,10 @@ export class DepsController {
                         .px(10)
                         .items_center()
                         .justify_between()
+                        .rounded_t(12)
                         .border_b(1)
-                        .border_color(t.border)
-                        .bg(t.raised)
+                        .border_color(t.borderSubtle || t.border)
+                        .bg(t.bgSubtle || t.raised)
                         .child(div().text_size(11.5).font_semibold().text_color(t.foreground).child(wave.label))
                         .child(div().text_size(11).text_color(t.dim).child(`${wave.items.length}`)),
                     )
@@ -1409,10 +1420,11 @@ export class DepsController {
           .px(12)
           .items_center()
           .justify_between()
+          .rounded_t(12)
           .border_b(1)
-          .border_color(t.border)
-          .bg(t.chrome)
-          .child(div().text_size(12).font_semibold().text_color(t.foreground).child("Mirror Integrations"))
+          .border_color(t.borderSubtle || t.border)
+          .bg(t.bgSubtle || t.chrome)
+          .child(div().text_size(12).font_semibold().text_color(t.ink || t.foreground).child("Mirror Integrations"))
           .child(div().text_size(11).text_color(t.dim).child(`${mirrors.length} records`)),
       )
       .child(
@@ -1481,7 +1493,7 @@ export class DepsController {
       );
   }
 
-  renderMirrorAndEvents(t, { queue, mirrors, events, onSelectItem, monoFont, multi = false, projectBar = null }, _cx) {
+  renderMirrorAndEvents(t, { queue, mirrors, events, onSelectItem, monoFont, multi = false, projectBar = null, searchW = 280 }, _cx) {
     const q = this.eventFilter.trim().toLowerCase();
     const filteredEvents = events.filter((ev) => {
       if (!q) return true;
@@ -1505,10 +1517,10 @@ export class DepsController {
         v_flex()
           .flex_none()
           .max_h(230)
-          .rounded(8)
+          .rounded(12)
           .border_1()
           .border_color(t.border)
-          .bg(t.surface)
+          .bg(t.bgSurface || t.surface)
           .overflow_hidden()
           .child(this.renderMirrorTable(t, mirrors, monoFont, { multi })),
       )
@@ -1516,10 +1528,10 @@ export class DepsController {
         v_flex()
           .flex_1()
           .min_h(0)
-          .rounded(8)
+          .rounded(12)
           .border_1()
           .border_color(t.border)
-          .bg(t.surface)
+          .bg(t.bgSurface || t.surface)
           .overflow_hidden()
           .child(
             h_flex()
@@ -1529,9 +1541,10 @@ export class DepsController {
               .gap(10)
               .items_center()
               .justify_between()
+              .rounded_t(12)
               .border_b(1)
-              .border_color(t.border)
-              .bg(t.chrome)
+              .border_color(t.borderSubtle || t.border)
+              .bg(t.bgSubtle || t.chrome)
               .child(
                 h_flex()
                   .gap(8)
@@ -1541,7 +1554,7 @@ export class DepsController {
               )
               .child(
                 Input.new(this.eventFilterInput)
-                  .w(280)
+                  .w(searchW)
                   .h(26)
                   .px(8)
                   .rounded(6)
@@ -1666,7 +1679,7 @@ export class DepsController {
       .child(div().w(115).flex_none().font_family(monoFont).text_size(11).text_color(t.dim).child(formatTimestamp(ev.created_at ?? ev.CreatedAt)))
       .child(div().w(120).flex_none().truncate().font_family(monoFont).text_size(11).text_color(t.accent).child(taskId || "-"))
       .child(div().w(95).flex_none().truncate().font_family(monoFont).text_size(11).text_color(t.muted).child(stepId || "-"))
-      .child(div().w(135).flex_none().child(pill(t, kind, statusColor(statusKey, t))))
+      .child(div().w(165).flex_none().whitespace_nowrap().child(pill(t, kind, statusColor(statusKey, t))))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.foreground).child(String(detail || "")));
   }
 }
